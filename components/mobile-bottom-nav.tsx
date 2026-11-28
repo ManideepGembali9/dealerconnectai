@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   Home,
   LayoutGrid,
-  GitCompareArrows,
+  Heart,
   ShoppingCart,
   User,
 } from 'lucide-react';
@@ -14,9 +14,9 @@ import { useApp } from '@/lib/providers';
 
 export function MobileBottomNav() {
   const pathname = usePathname();
-  const { compare, cartCount } = useApp();
+  const { wishlist, cartCount } = useApp();
 
-  // Exact 5 mobile items: Home, Categories, Compare, Cart, My Profile (Wishlist in Header & Profile)
+  // Exact 5 mobile items: Home, Categories, Wishlist, Cart, Profile
   const navItems = [
     {
       href: '/',
@@ -31,11 +31,11 @@ export function MobileBottomNav() {
       isActive: pathname.startsWith('/categories'),
     },
     {
-      href: '/compare',
-      label: 'Compare',
-      icon: GitCompareArrows,
-      badge: compare.length,
-      isActive: pathname.startsWith('/compare'),
+      href: '/wishlist',
+      label: 'Wishlist',
+      icon: Heart,
+      badge: wishlist.length,
+      isActive: pathname.startsWith('/wishlist') || pathname.startsWith('/customer/favorites'),
     },
     {
       href: '/cart',

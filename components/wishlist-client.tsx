@@ -9,7 +9,7 @@ import { formatINR, getDiscountPercent, getEffectivePrice } from '@/lib/format';
 import { useApp } from '@/lib/providers';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Product } from '@/lib/types';
-import { ArrowLeft, Check, Heart, ShoppingCart, Store, Trash2 } from 'lucide-react';
+import { Check, Heart, ShoppingCart, Store, Trash2 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -78,14 +78,6 @@ export function WishlistClient() {
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              aria-label="Go back"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-foreground hover:bg-muted transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
             <h1 className="text-lg font-extrabold tracking-tight text-foreground">
               {t('myWishlist') || 'My Wishlist'}
             </h1>

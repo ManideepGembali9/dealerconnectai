@@ -13,11 +13,6 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
     pathname === '/dealer/login' ||
     pathname === '/dealer/register' ||
     pathname === '/admin/login';
-  const isCustomerAuth =
-    pathname === '/customer/login' ||
-    pathname === '/customer/signup' ||
-    pathname === '/customer/forgot-password' ||
-    pathname === '/customer/callback';
 
   // For /admin and /dealer dashboard views and portal auth screens:
   if (isDashboardView || isPortalAuth) {
@@ -32,11 +27,13 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
     <>
       <div className="relative flex min-h-screen flex-col w-full overflow-x-clip">
         {isHomePage && <SiteHeader />}
-        <main className={isCustomerAuth ? 'flex-1 w-full' : 'flex-1 w-full pb-24 md:pb-10'}>
+        {/* Always give bottom-nav padding so content is not hidden behind nav */}
+        <main className="flex-1 w-full pb-24 md:pb-10">
           {children}
         </main>
       </div>
-      {!isCustomerAuth && <MobileBottomNav />}
+      {/* Show bottom nav on ALL customer pages including auth pages */}
+      <MobileBottomNav />
       {isHomePage && <TourGuide />}
     </>
   );

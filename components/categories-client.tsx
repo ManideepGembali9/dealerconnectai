@@ -63,9 +63,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-
 const ICON_MAP: Record<string, LucideIcon> = {
   Monitor,
   Smartphone,
@@ -128,28 +126,11 @@ function getCategoryIcon(cat: Category): LucideIcon {
   return Store;
 }
 
-function CategoryImageTile({ category }: { category: Category }) {
-  const [imgFailed, setImgFailed] = useState(false);
+function CategoryIconTile({ category }: { category: Category }) {
   const CatIcon = getCategoryIcon(category);
-
-  if (category.image_url && !imgFailed) {
-    return (
-      <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-muted/40">
-        <Image
-          src={category.image_url}
-          alt={category.name}
-          fill
-          unoptimized
-          onError={() => setImgFailed(true)}
-          className="object-cover transition-transform duration-300 group-hover:scale-105"
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-muted/60">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
+    <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-primary/10">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary">
         <CatIcon className="h-7 w-7" />
       </div>
     </div>
@@ -157,12 +138,10 @@ function CategoryImageTile({ category }: { category: Category }) {
 }
 
 export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?: string } = {}) {
-  const router = useRouter();
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
   const [dealers, setDealers] = useState<Dealer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loadingData, setLoadingData] = useState(true);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [productSearch, setProductSearch] = useState('');
 
@@ -548,43 +527,22 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
 
   /* ============================================================
      VIEW 2: CATEGORY INDEX PAGE (/categories)
-     Minimal top header ("Category" + Search icon) + Clean 2-column Image Cards
+     Minimal top header ("Category") + Clean 2-column Icon Cards
      ============================================================ */
   return (
     <div className="min-h-[calc(100vh-5rem)] bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              aria-label="Go back"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-foreground hover:bg-muted transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <h1 className="text-lg font-extrabold tracking-tight text-foreground">Category</h1>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSearchOpen((prev) => !prev)}
-              aria-label="Toggle category search"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card text-foreground hover:bg-muted transition-colors"
-            >
-              {searchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
-            </button>
-            <Link
-              href="/"
-              className="hidden md:inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-            >
-              Home
-            </Link>
-          </div>
+          <h1 className="text-lg font-extrabold tracking-tight text-foreground">Category</h1>
+          <Link
+            href="/"
+            className="hidden md:inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            Home
+          </Link>
         </div>
 
-        {/* Search Input Bar */}
+        {/* Always-visible Search Input Bar */}
         <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6">
           <div className="relative w-full">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -593,7 +551,6 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
               onChange={(e) => setSearchFilter(e.target.value)}
               placeholder="Search category..."
               aria-label="Search categories"
-              autoFocus={searchOpen}
               className="h-10 w-full rounded-2xl border-border bg-muted/40 pl-10 pr-10 text-sm focus-visible:bg-background"
             />
             {searchFilter && (
@@ -643,7 +600,7 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
                 className="group block touch-manipulation"
               >
                 <div className="flex h-full flex-col rounded-2xl border border-border bg-card p-2.5 sm:p-3 shadow-sm transition-all duration-200 hover:border-foreground/30 hover:shadow-md active:scale-[0.98]">
-                  <CategoryImageTile category={cat} />
+                  <CategoryIconTile category={cat} />
                   <h2 className="mt-2.5 px-1 pb-0.5 text-center text-xs sm:text-sm font-bold text-foreground line-clamp-1">
                     {cat.name}
                   </h2>

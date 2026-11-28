@@ -8,7 +8,6 @@ import { useTheme } from 'next-themes';
 import {
   AlertCircle,
   ArrowRight,
-  Bot,
   ChevronRight,
   Eye,
   EyeOff,
@@ -30,7 +29,6 @@ import {
 import { CustomerGoogleAuthButton } from '@/components/customer-google-auth';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { isVerifiedCustomer } from '@/components/profile/customer-subpage-shell';
-import { ProfileShoppingChat } from '@/components/chatbot';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -53,7 +51,6 @@ type AccountOptionItem = {
   id: string;
   title: string;
   href?: string;
-  action?: 'chatbot';
   icon: React.ComponentType<{ className?: string }>;
 };
 
@@ -100,12 +97,6 @@ const PROFILE_OPTIONS_ITEMS: AccountOptionItem[] = [
     href: '/customer/preferences',
     icon: SlidersHorizontal,
   },
-  {
-    id: 'ai-chatbot',
-    title: 'AI Chatbot',
-    action: 'chatbot',
-    icon: Bot,
-  },
 ];
 
 export function ProfileClient() {
@@ -116,7 +107,6 @@ export function ProfileClient() {
   const [themeMounted, setThemeMounted] = useState(false);
   const [dealerApp, setDealerApp] = useState<DealerApplication | null>(null);
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
 
   // Guest Login & Signup State
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -566,30 +556,11 @@ export function ProfileClient() {
           </div>
         </section>
 
-        {/* Exact Ordered Options 1..8 */}
+        {/* Exact Ordered Options 1..7 */}
         <section aria-label="Account Options">
           <div className="rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden shadow-sm">
             {PROFILE_OPTIONS_ITEMS.map((item) => {
               const IconComp = item.icon;
-              if (item.action === 'chatbot') {
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setChatOpen(true)}
-                    className="w-full flex items-center justify-between gap-3.5 px-4 py-3.5 hover:bg-muted/60 active:bg-muted transition-colors group text-left"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted/70 text-foreground">
-                        <IconComp className="h-4 w-4" />
-                      </div>
-                      <span className="text-sm font-semibold text-foreground">{item.title}</span>
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground transition-colors" />
-                  </button>
-                );
-              }
-
               return (
                 <Link
                   key={item.id}
@@ -684,9 +655,6 @@ export function ProfileClient() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* AI Chatbot — opened from profile */}
-      <ProfileShoppingChat open={chatOpen} onClose={() => setChatOpen(false)} />
     </div>
   );
 }
