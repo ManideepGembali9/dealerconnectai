@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import {
   Store,
   MapPin,
-  ChevronDown,
   LocateFixed,
   Loader2,
   CheckCircle2,
@@ -21,7 +20,7 @@ import {
 import Image from 'next/image';
 import { useApp } from '@/lib/providers';
 import { useAuth } from '@/lib/auth';
-import { getAllPinCentroids, getPinCentroid, isValidIndianPin } from '@/lib/geo';
+import { isValidIndianPin } from '@/lib/geo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,6 +34,16 @@ import {
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
+type ResolvedPinPreview = {
+  pinCode: string | null;
+  area?: string | null;
+  city: string;
+  state?: string | null;
+  label: string;
+  lat: number | null;
+  lng: number | null;
+};
+
 export function SiteHeader() {
   const pathname = usePathname();
   const { wishlist, compare, cartCount, location, setLocation, appSettings, t } = useApp();
@@ -43,6 +52,8 @@ export function SiteHeader() {
   const [locationDialogOpen, setLocationDialogOpen] = useState(false);
   const [pinInput, setPinInput] = useState(location.pinCode || '');
   const [locError, setLocError] = useState<string | null>(null);
+  const [lookingUpPin, setLookingUpPin] = useState(false);
+  const [resolvedPreview, setResolvedPreview] = useState<ResolvedPinPreview | null>(null);
   const [detectingGps, setDetectingGps] = useState(false);
   const [savingLoc, setSavingLoc] = useState(false);
 
@@ -144,6 +155,7 @@ export function SiteHeader() {
         window.dispatchEvent(new CustomEvent('dc-sync-event', { detail: { topic: 'location' } }));
       }
 
+      setResolvedPreview(null);
       setLocationDialogOpen(false);
       toast.success(`Location updated to ${next.label}`);
     } finally {
@@ -151,26 +163,58 @@ export function SiteHeader() {
     }
   };
 
-  const handlePinSubmit = async (e: React.FormEvent) => {
+  const handleLookupPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocError(null);
+    setResolvedPreview(null);
     const cleanPin = pinInput.trim();
     if (!isValidIndianPin(cleanPin)) {
       setLocError('Please enter a valid 6-digit Indian postal PIN code.');
       return;
     }
-    const centroid = getPinCentroid(cleanPin);
+
+    setLookingUpPin(true);
+    try {
+      const res = await fetch(`/api/pincode?pin=${encodeURIComponent(cleanPin)}`, {
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.found) {
+        setLocError(
+          data?.error || `PIN code ${cleanPin} was not found. Please check the digits and try again.`
+        );
+        return;
+      }
+      setResolvedPreview({
+        pinCode: data.pinCode || cleanPin,
+        area: data.area || data.city || null,
+        city: data.city || data.area || `PIN ${cleanPin}`,
+        state: data.state || null,
+        label: data.label || `${data.city || cleanPin} (${cleanPin})`,
+        lat: typeof data.lat === 'number' ? data.lat : null,
+        lng: typeof data.lng === 'number' ? data.lng : null,
+      });
+    } catch {
+      setLocError('Unable to verify PIN code right now. Please try again.');
+    } finally {
+      setLookingUpPin(false);
+    }
+  };
+
+  const handleConfirmPinLocation = async () => {
+    if (!resolvedPreview) return;
     await applySelectedLocation({
-      pinCode: cleanPin,
-      label: centroid?.label || `PIN ${cleanPin}`,
-      city: centroid?.city || `PIN ${cleanPin}`,
-      lat: centroid?.lat ?? null,
-      lng: centroid?.lng ?? null,
+      pinCode: resolvedPreview.pinCode,
+      label: resolvedPreview.label,
+      city: resolvedPreview.city,
+      lat: resolvedPreview.lat,
+      lng: resolvedPreview.lng,
     });
   };
 
   const handleUseCurrentLocation = () => {
     setLocError(null);
+    setResolvedPreview(null);
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setLocError('Geolocation is not supported by your browser. Enter a 6-digit PIN code instead.');
       return;
@@ -178,14 +222,26 @@ export function SiteHeader() {
     setDetectingGps(true);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
-        setDetectingGps(false);
-        await applySelectedLocation({
-          pinCode: location.pinCode || null,
-          label: 'Current Location',
-          city: 'Current Location',
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+        try {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const res = await fetch(
+            `/api/pincode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+            { cache: 'no-store' }
+          );
+          const data = res.ok ? await res.json() : null;
+          await applySelectedLocation({
+            pinCode: data?.pinCode || location.pinCode || null,
+            label: data?.label || `Current GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+            city: data?.city || 'Current Location',
+            lat,
+            lng,
+          });
+        } catch {
+          setLocError('Could not resolve your live GPS address. Please try again or enter a PIN code.');
+        } finally {
+          setDetectingGps(false);
+        }
       },
       (err) => {
         setDetectingGps(false);
@@ -198,8 +254,6 @@ export function SiteHeader() {
       { timeout: 10000 }
     );
   };
-
-  const quickCities = Object.entries(getAllPinCentroids()).slice(0, 6);
 
   return (
     <>
@@ -283,134 +337,114 @@ export function SiteHeader() {
             })}
           </nav>
 
-          {/* Right Upper: Location Selector (Replaces Bell Notification Icon) */}
+          {/* Right Upper: Location Icon Only */}
           <button
             type="button"
             onClick={() => {
               setPinInput(location.pinCode || customer?.pin_code || '');
               setLocError(null);
+              setResolvedPreview(null);
               setLocationDialogOpen(true);
             }}
             data-testid="header-location-selector"
             aria-label="Select Location"
-            className="flex max-w-[180px] sm:max-w-[230px] items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 text-left text-foreground hover:bg-muted transition-colors active:scale-95 shadow-xs"
+            title={activeLocationDisplay}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground hover:bg-muted transition-colors active:scale-95 shadow-xs"
           >
             <MapPin className="h-4 w-4 shrink-0 text-foreground" />
-            <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-[11px] sm:text-xs font-bold text-foreground">
-                {activeLocationDisplay}
-              </p>
-              <p className="text-[9px] sm:text-[10px] text-muted-foreground truncate">
-                Change Location
-              </p>
-            </div>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           </button>
         </div>
       </header>
 
-      {/* Location Selector Modal */}
+      {/* Location Selector Modal (2 Options Only: Live Location & Enter PIN Code) */}
       <Dialog open={locationDialogOpen} onOpenChange={setLocationDialogOpen}>
         <DialogContent className="w-[calc(100vw-1.5rem)] max-w-md rounded-2xl border border-border bg-card text-foreground p-4 sm:p-6">
           <DialogHeader className="text-left space-y-1">
             <DialogTitle className="flex items-center gap-2 text-base font-black text-foreground">
-              <MapPin className="h-4 w-4 text-foreground" /> Select Delivery &amp; Shop Location
+              <MapPin className="h-4 w-4 text-foreground" /> Choose Your Location
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Enter your 6-digit Indian PIN code or use GPS to find verified nearby shops and live stock.
+              Currently set to: <span className="font-semibold text-foreground">{activeLocationDisplay}</span>
             </DialogDescription>
           </DialogHeader>
 
           {locError && (
-            <div className="flex items-start gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs font-medium text-foreground">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-foreground" />
+            <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{locError}</span>
             </div>
           )}
 
-          <form onSubmit={handlePinSubmit} className="space-y-3">
-            <div>
-              <Label htmlFor="header-pin-input" className="text-xs font-bold text-foreground">
-                6-Digit PIN Code
+          <div className="space-y-4">
+            {/* Option 1: Live Location */}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleUseCurrentLocation}
+              disabled={detectingGps || savingLoc || lookingUpPin}
+              className="w-full h-11 rounded-xl border-border text-xs font-bold justify-center gap-2"
+            >
+              {detectingGps ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LocateFixed className="h-4 w-4" />
+              )}
+              <span>{detectingGps ? 'Detecting Live Location...' : 'Use Live Location'}</span>
+            </Button>
+
+            {/* Option 2: Enter PIN Code */}
+            <form onSubmit={handleLookupPin} className="space-y-3 rounded-xl border border-border bg-muted/20 p-3.5">
+              <Label htmlFor="header-pin-input" className="text-xs font-bold text-foreground block">
+                Enter PIN Code
               </Label>
-              <div className="mt-1.5 flex gap-2">
+              <div className="flex gap-2">
                 <Input
                   id="header-pin-input"
                   value={pinInput}
                   onChange={(e) => {
                     setLocError(null);
+                    setResolvedPreview(null);
                     setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6));
                   }}
-                  placeholder="Enter 6-digit PIN code (e.g. 535573)"
+                  placeholder="Enter 6-digit Indian PIN code"
                   inputMode="numeric"
                   maxLength={6}
-                  className="h-10 rounded-xl text-sm font-semibold"
+                  className="h-10 rounded-xl text-sm font-semibold bg-background"
                 />
                 <Button
                   type="submit"
-                  disabled={savingLoc}
+                  disabled={lookingUpPin || savingLoc || pinInput.trim().length !== 6}
                   className="h-10 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground hover:bg-primary/90 shrink-0"
                 >
-                  {savingLoc ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Apply'}
+                  {lookingUpPin ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Lookup'}
                 </Button>
               </div>
-            </div>
-          </form>
 
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleUseCurrentLocation}
-            disabled={detectingGps || savingLoc}
-            className="w-full h-10 rounded-xl border-border text-xs font-bold justify-center gap-2"
-          >
-            {detectingGps ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <LocateFixed className="h-4 w-4" />
-            )}
-            <span>{detectingGps ? 'Detecting GPS Location...' : 'Use Current Location (GPS)'}</span>
-          </Button>
-
-          <div className="space-y-1.5 pt-1">
-            <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-              Popular Service Areas
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {quickCities.map(([pin, info]) => {
-                const isSelected = location.pinCode === pin;
-                return (
-                  <button
-                    key={pin}
-                    type="button"
-                    disabled={savingLoc}
-                    onClick={() =>
-                      applySelectedLocation({
-                        pinCode: pin,
-                        label: info.label,
-                        city: info.city,
-                        lat: info.lat,
-                        lng: info.lng,
-                      })
-                    }
-                    className={cn(
-                      'flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2 text-left text-xs transition-colors',
-                      isSelected
-                        ? 'border-primary bg-primary text-primary-foreground font-bold'
-                        : 'border-border bg-background text-foreground hover:bg-muted font-medium'
-                    )}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate">{info.city}</p>
-                      <p className={cn('text-[10px]', isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground')}>
-                        PIN {pin}
+              {resolvedPreview && (
+                <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-foreground shrink-0 mt-0.5" />
+                    <div className="text-xs space-y-0.5">
+                      <p className="font-bold text-foreground">{resolvedPreview.label}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {[resolvedPreview.area, resolvedPreview.city, resolvedPreview.state]
+                          .filter(Boolean)
+                          .join(', ')}{' '}
+                        • PIN {resolvedPreview.pinCode}
                       </p>
                     </div>
-                    {isSelected && <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
+                  </div>
+                  <Button
+                    type="button"
+                    disabled={savingLoc}
+                    onClick={handleConfirmPinLocation}
+                    className="w-full h-9 rounded-xl bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/90"
+                  >
+                    {savingLoc ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm Location'}
+                  </Button>
+                </div>
+              )}
+            </form>
           </div>
         </DialogContent>
       </Dialog>

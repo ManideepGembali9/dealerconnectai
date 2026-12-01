@@ -173,15 +173,15 @@ export function HomeClient() {
     setMounted(true);
     loadHomeData();
 
-    const handleSync = () => {
-      loadHomeData();
+    const handleSync = (e: StorageEvent) => {
+      if (e.key === 'dc_sync_signal' || e.key === null) {
+        loadHomeData();
+      }
     };
 
     window.addEventListener('storage', handleSync);
-    window.addEventListener('dc-sync-event', handleSync);
     return () => {
       window.removeEventListener('storage', handleSync);
-      window.removeEventListener('dc-sync-event', handleSync);
     };
   }, [loadHomeData]);
 

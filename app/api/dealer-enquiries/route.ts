@@ -268,7 +268,7 @@ export async function PATCH(request: Request) {
           message: replyText || `Admin updated your support request status to "${next.status.replace('_', ' ')}".`,
           dealerId: existing.dealer_id,
           relatedRecordId: existing.id,
-          linkUrl: '/dealer?tab=13-support',
+          linkUrl: '/dealer?tab=05-leads',
         });
       }
 

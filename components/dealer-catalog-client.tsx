@@ -105,8 +105,8 @@ export function DealerCatalogClient({
     setMode(initialMode);
   }, [initialMode]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (isInitial = false) => {
+    if (isInitial) setLoading(true);
     try {
       const [masterList, myList, cats, brnds] = await Promise.all([
         apiSync.fetchProducts({ masterOnly: true }),
@@ -127,25 +127,28 @@ export function DealerCatalogClient({
       setDealerProducts(myList);
       setCategories(cats);
       setBrands(brnds);
-      if (!reqCategoryId && cats.length > 0) {
-        setReqCategoryId(cats[0].id);
-      }
-      if (!reqBrandId && brnds.length > 0) {
-        setReqBrandId(brnds[0].id);
-      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Failed to load catalogue';
       toast.error(msg);
     } finally {
-      setLoading(false);
+      if (isInitial) setLoading(false);
     }
-  }, [dealer.id, reqCategoryId, reqBrandId]);
+  }, [dealer.id]);
 
   useEffect(() => {
-    load();
+    if (!reqCategoryId && categories.length > 0) {
+      setReqCategoryId(categories[0].id);
+    }
+    if (!reqBrandId && brands.length > 0) {
+      setReqBrandId(brands[0].id);
+    }
+  }, [categories, brands, reqCategoryId, reqBrandId]);
+
+  useEffect(() => {
+    load(true);
   }, [load]);
 
-  useRealtimeSync(['products', 'categories', 'brands'], () => load(), {
+  useRealtimeSync(['products', 'categories', 'brands'], () => load(false), {
     enabled: Boolean(dealer.id),
   });
 
@@ -410,10 +413,10 @@ export function DealerCatalogClient({
       <Tabs value={mode} onValueChange={(v) => setMode(v as 'catalogue' | 'request')}>
         <TabsList className="grid w-full max-w-xl grid-cols-2 h-10 p-1 bg-muted/60">
           <TabsTrigger value="catalogue" className="text-xs font-bold gap-1.5">
-            <ShoppingCart className="h-3.5 w-3.5 text-foreground" /> Add Products from Catalogue ({catalog.length})
+            <ShoppingCart className="h-3.5 w-3.5 text-foreground" /> Master Product Catalogue ({catalog.length})
           </TabsTrigger>
           <TabsTrigger value="request" className="text-xs font-bold gap-1.5">
-            <FilePlus2 className="h-3.5 w-3.5 text-primary" /> Request New Product
+            <FilePlus2 className="h-3.5 w-3.5 text-primary" /> Add New Product
           </TabsTrigger>
         </TabsList>
 
@@ -424,11 +427,11 @@ export function DealerCatalogClient({
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-5 w-5 text-foreground" />
                 <h3 className="font-bold text-sm sm:text-base text-foreground">
-                  Add Products from Catalogue
+                  Browse Master Product Catalogue
                 </h3>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Browse Admin-approved master products, preview full specs, set your showroom selling price &amp; stock, and submit to your shop.
+                Search existing Master Catalogue products, set your shop price &amp; stock, or add a new product when not listed.
               </p>
             </div>
             <Button
@@ -438,7 +441,7 @@ export function DealerCatalogClient({
               onClick={() => setMode('request')}
               className="text-xs font-semibold shrink-0"
             >
-              <Plus className="h-3.5 w-3.5 mr-1" /> Not listed? Request New Product
+              <Plus className="h-3.5 w-3.5 mr-1" /> Add New Product
             </Button>
           </div>
 
@@ -477,7 +480,7 @@ export function DealerCatalogClient({
               className={cn(
                 'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                 filterCategory === 'all'
-                  ? 'border-border bg-neutral-900 dark:bg-neutral-100 text-white'
+                  ? 'border-border bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black'
                   : 'border-border/60 hover:bg-muted/50'
               )}
             >
@@ -491,7 +494,7 @@ export function DealerCatalogClient({
                 className={cn(
                   'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                   filterCategory === c.id
-                    ? 'border-border bg-neutral-900 dark:bg-neutral-100 text-white'
+                    ? 'border-border bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black'
                     : 'border-border/60 hover:bg-muted/50'
                 )}
               >
@@ -517,7 +520,7 @@ export function DealerCatalogClient({
                 }}
                 className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white text-xs font-bold"
               >
-                <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Request New Product
+                <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Add New Product
               </Button>
             </Card>
           ) : (

@@ -130,9 +130,9 @@ export async function POST(request: Request) {
           recipientRole: 'customer',
           type: 'dealer_application',
           title: `Dealer Application Received (${app.id})`,
-          message: `${shopName} is pending Admin verification.`,
+          message: `${shopName} is pending Admin verification. After approval, log in via the Dealer Portal.`,
           relatedRecordId: app.id,
-          linkUrl: '/dealer/register',
+          linkUrl: '/profile',
           dealerName: shopName,
         });
       }

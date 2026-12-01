@@ -60,16 +60,31 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
   const handleOpenLink = async (n: Notification) => {
     if (!n.is_read) await handleMarkRead(n.id);
     if (n.link_url && n.link_url.includes('?tab=') && onNavigateTab) {
-      const tab = n.link_url.split('?tab=')[1]?.split('&')[0];
-      if (tab) {
-        onNavigateTab(tab);
+      const rawTab = n.link_url.split('?tab=')[1]?.split('&')[0];
+      const tabAlias: Record<string, string> = {
+        '02-profile': '07-profile',
+        '03-products': '03-inventory',
+        '04-add-products': '02-catalogue',
+        '08-enquiries': '04-enquiries',
+        '10-notifications': '06-notifications',
+        '13-support': '05-leads',
+        '14-settings': '08-settings',
+      };
+      if (rawTab) {
+        onNavigateTab(tabAlias[rawTab] || rawTab);
         return;
       }
     }
     if (n.type === 'new_enquiry' || n.type === 'enquiry_update') {
-      onNavigateTab?.('08-enquiries');
+      onNavigateTab?.('04-enquiries');
+    } else if (n.type === 'moderation_update' || n.type === 'product_approved' || n.type === 'product_rejected') {
+      onNavigateTab?.('03-inventory');
+    } else if (n.link_url?.includes('13-support') || n.link_url?.includes('05-leads')) {
+      onNavigateTab?.('05-leads');
     } else if (n.type === 'new_review' || n.type === 'review_update') {
-      onNavigateTab?.('09-reviews');
+      onNavigateTab?.('01-dashboard');
+    } else if (n.type === 'dealer_application') {
+      onNavigateTab?.('07-profile');
     }
   };
 

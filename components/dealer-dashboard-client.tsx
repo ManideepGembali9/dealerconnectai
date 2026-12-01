@@ -6,38 +6,55 @@ import { fetchReviewsForDealer } from '@/lib/data';
 import { getDbEnquiries, getDbProducts } from '@/lib/firebase-db';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import { supabase } from '@/lib/supabase';
-import type { Dealer, Enquiry, Product, Review } from '@/lib/types';
+import type { Dealer, Enquiry, Notification, Product, Review } from '@/lib/types';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 // Shell & Screens
+import { DealerCatalogClient } from './dealer-catalog-client';
 import { DealerLoginScreen } from './dealer/dealer-login-screen';
 import { DealerPendingScreen } from './dealer/dealer-pending-screen';
 import { DealerShell } from './dealer/dealer-shell';
 
-// 14 Ordered Modules
+// 9 Simplified Modules
 import { Module01DealerDashboard } from './dealer/modules/module-01-dashboard';
 import { Module02DealerProfile } from './dealer/modules/module-02-profile';
 import { Module03DealerProducts } from './dealer/modules/module-03-products';
-import { Module05DealerInventory } from './dealer/modules/module-05-inventory';
-import { Module06DealerPricing } from './dealer/modules/module-06-pricing';
-import { Module07DealerStock } from './dealer/modules/module-07-stock';
 import { Module08DealerEnquiries } from './dealer/modules/module-08-enquiries';
-import { Module09DealerReviews } from './dealer/modules/module-09-reviews';
 import { Module10DealerNotifications } from './dealer/modules/module-10-notifications';
-import { Module11DealerAnalytics } from './dealer/modules/module-11-analytics';
-import { Module12DealerDelivery } from './dealer/modules/module-12-delivery';
 import { Module13DealerSupport } from './dealer/modules/module-13-support';
 import { Module14DealerSettings } from './dealer/modules/module-14-settings';
+
+const DEALER_TAB_ALIASES: Record<string, string> = {
+  '02-profile': '07-profile',
+  '03-products': '03-inventory',
+  '04-add-products': '02-catalogue',
+  '05-inventory': '03-inventory',
+  '06-pricing': '03-inventory',
+  '07-stock': '03-inventory',
+  '08-enquiries': '04-enquiries',
+  '10-notifications': '06-notifications',
+  '12-delivery': '07-profile',
+  '13-support': '05-leads',
+  '14-settings': '08-settings',
+};
+
+function normalizeDealerTab(tabId: string): string {
+  return DEALER_TAB_ALIASES[tabId] || tabId;
+}
 
 export function DealerDashboardClient() {
   const { dealerAuthenticated, dealer: authDealer, loading: authLoading } = useAuth();
 
-  const [activeTab, setActiveTab] = useState('01-dashboard');
+  const [activeTab, setActiveTabState] = useState('01-dashboard');
+  const setActiveTab = useCallback((nextTab: string) => {
+    setActiveTabState(normalizeDealerTab(nextTab));
+  }, []);
   const [dealer, setDealer] = useState<Dealer | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
 
   // Load Dealer Profile
   const loadDealerProfile = useCallback(async (dealerId: string) => {
@@ -94,9 +111,18 @@ export function DealerDashboardClient() {
     }
   }, []);
 
-  // Master Loader
+  const loadNotifications = useCallback(async () => {
+    try {
+      const list = await apiSync.fetchNotifications('dealer').catch(() => []);
+      setNotifications(Array.isArray(list) ? list : []);
+    } catch {
+      // silent
+    }
+  }, []);
+
+  // Master Loader (depends only on authDealer?.id to avoid reload loops when dealer state updates)
   const loadAllData = useCallback(async () => {
-    const targetId = authDealer?.id || dealer?.id;
+    const targetId = authDealer?.id;
     if (!targetId) return;
 
     await Promise.all([
@@ -104,15 +130,16 @@ export function DealerDashboardClient() {
       loadProducts(targetId),
       loadEnquiries(targetId),
       loadReviews(targetId),
+      loadNotifications(),
     ]);
-  }, [authDealer?.id, dealer?.id, loadDealerProfile, loadProducts, loadEnquiries, loadReviews]);
+  }, [authDealer?.id, loadDealerProfile, loadProducts, loadEnquiries, loadReviews, loadNotifications]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
       if (tabParam) setActiveTab(tabParam);
     }
-  }, []);
+  }, [setActiveTab]);
 
   useRealtimeSync(
     ['enquiries', 'reviews', 'products', 'dealers', 'notifications', 'dealer_applications'],
@@ -124,15 +151,15 @@ export function DealerDashboardClient() {
     if (authDealer?.id) {
       loadAllData();
 
-      const handleSync = () => {
-        loadAllData();
+      const handleSync = (e: StorageEvent) => {
+        if (e.key === 'dc_sync_signal' || e.key === null) {
+          loadAllData();
+        }
       };
 
       window.addEventListener('storage', handleSync);
-      window.addEventListener('dc-sync-event', handleSync);
       return () => {
         window.removeEventListener('storage', handleSync);
-        window.removeEventListener('dc-sync-event', handleSync);
       };
     }
   }, [authDealer?.id, loadAllData]);
@@ -220,7 +247,7 @@ export function DealerDashboardClient() {
   }
 
   // =========================================================================
-  // 5. APPROVED DEALER DASHBOARD SHELL WITH 14 ORDERED MODULES
+  // 5. APPROVED DEALER DASHBOARD SHELL WITH 9 SIMPLIFIED MODULES
   // =========================================================================
   return (
     <DealerShell
@@ -236,20 +263,31 @@ export function DealerDashboardClient() {
           products={products}
           enquiries={enquiries}
           reviews={reviews}
+          notifications={notifications}
           onNavigateTab={setActiveTab}
         />
       )}
 
-      {activeTab === '02-profile' && (
-        <Module02DealerProfile
-          dealer={effectiveDealer}
-          onRefreshDealer={async () => {
-            await loadDealerProfile(effectiveDealer.id);
-          }}
-        />
+      {activeTab === '02-catalogue' && (
+        <div className="space-y-5">
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+              Product Catalogue
+            </h1>
+            <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+              Browse Master Catalogue items to stock in your showroom, or submit a new product request for Admin approval
+            </p>
+          </div>
+          <DealerCatalogClient
+            dealer={effectiveDealer}
+            onInventoryChanged={async () => {
+              await loadProducts(effectiveDealer.id);
+            }}
+          />
+        </div>
       )}
 
-      {(activeTab === '03-products' || activeTab === '04-add-products') && (
+      {activeTab === '03-inventory' && (
         <Module03DealerProducts
           dealer={effectiveDealer}
           products={products}
@@ -257,41 +295,11 @@ export function DealerDashboardClient() {
             await loadProducts(effectiveDealer.id);
           }}
           onNavigateTab={setActiveTab}
-          defaultSubTab={activeTab === '04-add-products' ? 'add' : 'all'}
+          defaultSubTab="all"
         />
       )}
 
-      {activeTab === '05-inventory' && (
-        <Module05DealerInventory
-          dealer={effectiveDealer}
-          products={products}
-          onRefreshProducts={async () => {
-            await loadProducts(effectiveDealer.id);
-          }}
-        />
-      )}
-
-      {activeTab === '06-pricing' && (
-        <Module06DealerPricing
-          dealer={effectiveDealer}
-          products={products}
-          onRefreshProducts={async () => {
-            await loadProducts(effectiveDealer.id);
-          }}
-        />
-      )}
-
-      {activeTab === '07-stock' && (
-        <Module07DealerStock
-          dealer={effectiveDealer}
-          products={products}
-          onRefreshProducts={async () => {
-            await loadProducts(effectiveDealer.id);
-          }}
-        />
-      )}
-
-      {activeTab === '08-enquiries' && (
+      {activeTab === '04-enquiries' && (
         <Module08DealerEnquiries
           dealer={effectiveDealer}
           enquiries={enquiries}
@@ -302,34 +310,19 @@ export function DealerDashboardClient() {
         />
       )}
 
-      {activeTab === '09-reviews' && (
-        <Module09DealerReviews
-          dealer={effectiveDealer}
-          reviews={reviews}
-          products={products}
-          onRefreshReviews={async () => {
-            await loadReviews(effectiveDealer.id);
-          }}
-        />
+      {activeTab === '05-leads' && (
+        <Module13DealerSupport dealer={effectiveDealer} />
       )}
 
-      {activeTab === '10-notifications' && (
+      {activeTab === '06-notifications' && (
         <Module10DealerNotifications
           dealer={effectiveDealer}
           onNavigateTab={setActiveTab}
         />
       )}
 
-      {activeTab === '11-analytics' && (
-        <Module11DealerAnalytics
-          dealer={effectiveDealer}
-          products={products}
-          enquiries={enquiries}
-        />
-      )}
-
-      {activeTab === '12-delivery' && (
-        <Module12DealerDelivery
+      {activeTab === '07-profile' && (
+        <Module02DealerProfile
           dealer={effectiveDealer}
           onRefreshDealer={async () => {
             await loadDealerProfile(effectiveDealer.id);
@@ -337,11 +330,7 @@ export function DealerDashboardClient() {
         />
       )}
 
-      {activeTab === '13-support' && (
-        <Module13DealerSupport dealer={effectiveDealer} />
-      )}
-
-      {activeTab === '14-settings' && (
+      {activeTab === '08-settings' && (
         <Module14DealerSettings dealer={effectiveDealer} />
       )}
     </DealerShell>

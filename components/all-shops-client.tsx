@@ -42,8 +42,8 @@ export function AllShopsClient() {
   const [search, setSearch] = useState('');
   const [enquiryDealer, setEnquiryDealer] = useState<Dealer | null>(null);
 
-  const loadShopsData = useCallback(async () => {
-    setLoading(true);
+  const loadShopsData = useCallback(async (isInitial = false) => {
+    if (isInitial) setLoading(true);
     try {
       const [dls, prods] = await Promise.all([
         fetchApprovedDealers(200),
@@ -55,21 +55,21 @@ export function AllShopsClient() {
     } catch (err) {
       console.error('Failed to load shops:', err);
     } finally {
-      setLoading(false);
+      if (isInitial) setLoading(false);
     }
   }, []);
 
-  useRealtimeSync(['dealers', 'products', 'reviews'], loadShopsData, {
-    onReconnect: loadShopsData,
+  useRealtimeSync(['dealers', 'products', 'reviews'], () => loadShopsData(false), {
+    onReconnect: () => loadShopsData(false),
   });
 
   useEffect(() => {
-    loadShopsData();
-    const handleSync = () => loadShopsData();
-    window.addEventListener('dc-sync-event', handleSync);
+    loadShopsData(true);
+    const handleSync = (e: StorageEvent) => {
+      if (e.key === 'dc_sync_signal' || e.key === null) loadShopsData(false);
+    };
     window.addEventListener('storage', handleSync);
     return () => {
-      window.removeEventListener('dc-sync-event', handleSync);
       window.removeEventListener('storage', handleSync);
     };
   }, [loadShopsData]);

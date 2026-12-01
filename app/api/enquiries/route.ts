@@ -176,6 +176,7 @@ export async function POST(request: Request) {
       }
 
       // Notify Dealer
+      // Notify target Dealer only (customer enquiries are owned by the dealer)
       createNotificationInState(state, {
         recipientId: dealer.id,
         recipientRole: 'dealer',
@@ -185,22 +186,7 @@ export async function POST(request: Request) {
         productId: created.product_id,
         dealerId: dealer.id,
         relatedRecordId: created.id,
-        linkUrl: '/dealer?tab=08-enquiries',
-        productName: created.product_name,
-        dealerName: dealer.shop_name,
-      });
-
-      // Notify Admin
-      createNotificationInState(state, {
-        recipientId: 'admin',
-        recipientRole: 'admin',
-        type: 'new_enquiry',
-        title: `New Customer Enquiry (${created.id})`,
-        message: `${displayName} → ${dealer.shop_name}${created.product_name ? ` (${created.product_name})` : ''}`,
-        productId: created.product_id,
-        dealerId: dealer.id,
-        relatedRecordId: created.id,
-        linkUrl: '/admin?tab=08-enquiries',
+        linkUrl: '/dealer?tab=04-enquiries',
         productName: created.product_name,
         dealerName: dealer.shop_name,
       });
@@ -237,12 +223,6 @@ export async function POST(request: Request) {
         recordId: created.id,
         dealerId: dealer.id,
         recipientRole: 'dealer',
-      });
-      emit({
-        topic: 'notifications',
-        action: 'created',
-        recordId: created.id,
-        recipientRole: 'admin',
       });
       if (resolvedCustomerId) {
         emit({
@@ -380,7 +360,7 @@ export async function PATCH(request: Request) {
             productId: existing.product_id,
             dealerId: existing.dealer_id,
             relatedRecordId: existing.id,
-            linkUrl: '/dealer?tab=08-enquiries',
+            linkUrl: '/dealer?tab=04-enquiries',
           });
         }
       } else if (actorRole === 'dealer') {
@@ -393,14 +373,48 @@ export async function PATCH(request: Request) {
           'resolved',
           'closed',
         ];
+        if (
+          typeof body?.status === 'string' &&
+          !allowedStatuses.includes(body.status as EnquiryStatus)
+        ) {
+          return { error: `Invalid enquiry status: ${body.status}`, status: 400 as const };
+        }
+        const curStatus = allowedStatuses.includes(existing.status as EnquiryStatus)
+          ? (existing.status as EnquiryStatus)
+          : 'pending';
         const nextStatus =
           typeof body?.status === 'string' && allowedStatuses.includes(body.status as EnquiryStatus)
             ? (body.status as EnquiryStatus)
             : replyText
               ? 'responded'
-              : existing.status;
+              : curStatus;
 
-        if (replyText) {
+        // Enforce valid forward/lifecycle status transitions
+        if (
+          (curStatus === 'closed' && (nextStatus === 'pending' || nextStatus === 'viewed')) ||
+          (curStatus === 'resolved' && (nextStatus === 'pending' || nextStatus === 'viewed')) ||
+          (curStatus === 'responded' && (nextStatus === 'pending' || nextStatus === 'viewed'))
+        ) {
+          return {
+            error: `Cannot revert enquiry from "${curStatus}" back to "${nextStatus}".`,
+            status: 400 as const,
+          };
+        }
+
+        // Prevent duplicate identical reply text
+        if (
+          replyText &&
+          existing.dealer_response &&
+          replyText === existing.dealer_response.trim() &&
+          nextStatus === curStatus
+        ) {
+          return {
+            error: 'This exact response has already been sent to the customer.',
+            status: 409 as const,
+          };
+        }
+
+        if (replyText && replyText !== (existing.dealer_response || '').trim()) {
           next.dealer_response = replyText;
           next.responded_at = nowIso;
           next.responded_by = auth.dealerRecord?.shop_name || existing.dealer_name || 'Dealer';
@@ -411,20 +425,27 @@ export async function PATCH(request: Request) {
             message: replyText,
             created_at: nowIso,
           });
+        } else if (replyText) {
+          next.dealer_response = replyText;
         }
         next.status = nextStatus;
         next.conversation = conversation;
         next.updated_at = nowIso;
 
-        if (existing.customer_id) {
+        const didStatusChange = nextStatus !== curStatus;
+        const didReplyChange = Boolean(replyText && replyText !== (existing.dealer_response || '').trim());
+
+        if (existing.customer_id && (didStatusChange || didReplyChange)) {
           createNotificationInState(state, {
             recipientId: existing.customer_id,
             recipientRole: 'customer',
             type: 'enquiry_update',
-            title: replyText
+            title: didReplyChange
               ? `${next.responded_by || 'Dealer'} Replied (${existing.id})`
-              : `Enquiry Status Updated: ${(nextStatus || 'updated').replace('_', ' ')}`,
-            message: replyText || `Your enquiry ${existing.id} status is now ${nextStatus}.`,
+              : `Enquiry Status Updated: ${nextStatus.charAt(0).toUpperCase() + nextStatus.slice(1)}`,
+            message: didReplyChange
+              ? replyText
+              : `Your enquiry ${existing.id} is now ${nextStatus}.`,
             productId: existing.product_id,
             dealerId: existing.dealer_id,
             relatedRecordId: existing.id,
@@ -433,18 +454,6 @@ export async function PATCH(request: Request) {
             dealerName: existing.dealer_name,
           });
         }
-
-        createNotificationInState(state, {
-          recipientId: 'admin',
-          recipientRole: 'admin',
-          type: 'enquiry_update',
-          title: `Dealer Updated Enquiry ${existing.id}`,
-          message: `${next.responded_by || existing.dealer_name || 'Dealer'} → ${nextStatus}${replyText ? `: "${replyText.slice(0, 60)}"` : ''}`,
-          productId: existing.product_id,
-          dealerId: existing.dealer_id,
-          relatedRecordId: existing.id,
-          linkUrl: '/admin?tab=08-enquiries',
-        });
       } else {
         // Admin update
         if (typeof body?.admin_notes === 'string') {
@@ -488,12 +497,6 @@ export async function PATCH(request: Request) {
           recipientRole: 'dealer',
         });
       }
-      emit({
-        topic: 'notifications',
-        action: 'created',
-        recordId: next.id,
-        recipientRole: 'admin',
-      });
 
       return { updated: next, status: 200 as const };
     });

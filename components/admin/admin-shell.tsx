@@ -175,7 +175,7 @@ export function AdminShell({
                   const isActive = activeTab === item.id;
                   const hasBadge =
                     (item.id === '02-dealers' && pendingDealersCount > 0) ||
-                    (item.id === '08-enquiries' && openEnquiriesCount > 0);
+                    (item.id === '15-dealer-leads' && openEnquiriesCount > 0);
                   const badgeCount =
                     item.id === '02-dealers' ? pendingDealersCount : openEnquiriesCount;
 
@@ -218,7 +218,7 @@ export function AdminShell({
                           className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
                             isActive
                               ? 'bg-primary-foreground text-primary'
-                              : 'bg-destructive text-destructive-foreground animate-pulse'
+                              : 'bg-destructive text-destructive-foreground'
                           }`}
                         >
                           {badgeCount}
@@ -470,7 +470,7 @@ export function AdminShell({
               { id: '01-dashboard', label: 'Overview', icon: LayoutDashboard },
               { id: '02-dealers', label: 'Dealers', icon: Store, badge: pendingDealersCount },
               { id: '04-products', label: 'Products', icon: Package },
-              { id: '08-enquiries', label: 'Enquiries', icon: MessageSquareText, badge: openEnquiriesCount },
+              { id: '15-dealer-leads', label: 'Leads', icon: MessageSquareText, badge: openEnquiriesCount },
             ].map((item) => {
               const IconComp = item.icon;
               const isActive = activeTab === item.id;

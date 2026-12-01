@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { broadcastSync,getDbCategories,saveDbDealerApplication } from '@/lib/firebase-db';
+import { getPinCentroid } from '@/lib/geo';
 import type { Category,DealerApplication } from '@/lib/types';
 import {
   AlertCircle,
@@ -86,12 +87,12 @@ export function DealerRegistrationForm({
     // Shop Location
     address: '',
     village: '',
-    city: 'Amalapuram',
-    district: 'Dr. B.R. Ambedkar Konaseema',
-    state: 'Andhra Pradesh',
-    pin_code: '533201',
-    map_lat: '16.5787',
-    map_lng: '82.0061',
+    city: '',
+    district: '',
+    state: '',
+    pin_code: '',
+    map_lat: '',
+    map_lng: '',
 
     // Business Info
     whatsapp: customerPhone,
@@ -137,23 +138,49 @@ export function DealerRegistrationForm({
 
   const handlePinCodeChange = (raw: string) => {
     const cleaned = raw.replace(/\D/g, '').slice(0, 6);
-    setFormData((prev) => {
-      const match = AP_PIN_DIRECTORY[cleaned];
-      if (match) {
-        return {
-          ...prev,
-          pin_code: cleaned,
-          city: match.city,
-          district: match.district,
-          state: match.state,
-        };
-      }
-      return { ...prev, pin_code: cleaned };
-    });
+    setFormData((prev) => ({ ...prev, pin_code: cleaned }));
+    if (cleaned.length === 6) {
+      fetch(`/api/pincode?pin=${encodeURIComponent(cleaned)}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.found) {
+            setFormData((prev) =>
+              prev.pin_code === cleaned
+                ? {
+                    ...prev,
+                    city: data.city || prev.city,
+                    district: data.district || prev.district,
+                    state: data.state || prev.state,
+                  }
+                : prev
+            );
+          } else {
+            const match = AP_PIN_DIRECTORY[cleaned];
+            if (match) {
+              setFormData((prev) =>
+                prev.pin_code === cleaned
+                  ? { ...prev, city: match.city, district: match.district, state: match.state }
+                  : prev
+              );
+            }
+          }
+        })
+        .catch(() => {
+          const match = AP_PIN_DIRECTORY[cleaned];
+          if (match) {
+            setFormData((prev) =>
+              prev.pin_code === cleaned
+                ? { ...prev, city: match.city, district: match.district, state: match.state }
+                : prev
+            );
+          }
+        });
+    }
   };
 
   const handleDetectGps = () => {
     if (!navigator.geolocation) {
+      setErrorMessage('Geolocation is not supported by your browser.');
       toast.error('Geolocation is not supported by your browser');
       return;
     }
@@ -169,10 +196,15 @@ export function DealerRegistrationForm({
         setGpsCaptured(true);
         toast.success('Showroom GPS location pinned successfully!');
       },
-      () => {
+      (err) => {
         setDetectingGps(false);
-        setGpsCaptured(true);
-        toast.info('Using regional commercial center coordinates');
+        setGpsCaptured(false);
+        const msg =
+          err.code === 1
+            ? 'Location permission denied. You can allow browser GPS or enter your shop address manually.'
+            : 'Unable to detect GPS coordinates right now.';
+        setErrorMessage(msg);
+        toast.error(msg);
       },
       { timeout: 8000, enableHighAccuracy: true }
     );
@@ -216,6 +248,9 @@ export function DealerRegistrationForm({
     try {
       const uniqueAppId = `APP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+      const pinCentroid = getPinCentroid(formData.pin_code.trim());
+      const parsedLat = parseFloat(formData.map_lat);
+      const parsedLng = parseFloat(formData.map_lng);
       const appPayload: DealerApplication = {
         id: uniqueAppId,
         customer_id: customerId,
@@ -238,8 +273,8 @@ export function DealerRegistrationForm({
         district: formData.district?.trim() || null,
         state: formData.state.trim(),
         pin_code: formData.pin_code.trim(),
-        map_lat: parseFloat(formData.map_lat) || 16.5787,
-        map_lng: parseFloat(formData.map_lng) || 82.0061,
+        map_lat: Number.isFinite(parsedLat) ? parsedLat : (pinCentroid?.lat ?? null),
+        map_lng: Number.isFinite(parsedLng) ? parsedLng : (pinCentroid?.lng ?? null),
 
         whatsapp: formData.whatsapp?.trim() || formData.phone.trim(),
         opening_time: formData.opening_time,
@@ -323,7 +358,7 @@ export function DealerRegistrationForm({
             onClick={() => onCancel && onCancel()}
             className="w-full h-11 font-bold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs sm:text-sm"
           >
-            Back to Customer Profile
+            Back to Customer App
           </Button>
         </div>
       </div>

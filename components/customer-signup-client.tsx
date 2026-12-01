@@ -129,14 +129,6 @@ export function CustomerSignupClient() {
   return (
     <div className="min-h-[calc(100dvh-5rem)] bg-background text-foreground flex flex-col justify-center px-4 py-6 pb-28 sm:pb-12">
       <div className="mx-auto w-full max-w-md space-y-5">
-        {/* Clean Centered Header */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-black text-white dark:bg-white dark:text-black shadow-xs">
-            <User className="h-5 w-5" />
-          </div>
-          <p className="text-sm font-bold tracking-tight text-foreground">My Profile</p>
-        </div>
-
         {/* Auth Card */}
         <Card className="w-full rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
           <div className="text-center space-y-1">

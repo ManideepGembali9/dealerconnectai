@@ -43,14 +43,15 @@ export function CustomerNotificationsClient() {
     if (!authLoading && !customerAuthenticated) { router.push('/customer/login'); return; }
     if (customer) {
       loadNotifications();
-      const handleSync = () => loadNotifications();
-      window.addEventListener('dc-sync-event', handleSync);
-      window.addEventListener('dc-notification-sent', handleSync);
-      window.addEventListener('storage', handleSync);
+      const handleLocalNotify = () => loadNotifications();
+      const handleStorageSync = (e: StorageEvent) => {
+        if (e.key === 'dc_sync_signal' || e.key === null) loadNotifications();
+      };
+      window.addEventListener('dc-notification-sent', handleLocalNotify);
+      window.addEventListener('storage', handleStorageSync);
       return () => {
-        window.removeEventListener('dc-sync-event', handleSync);
-        window.removeEventListener('dc-notification-sent', handleSync);
-        window.removeEventListener('storage', handleSync);
+        window.removeEventListener('dc-notification-sent', handleLocalNotify);
+        window.removeEventListener('storage', handleStorageSync);
       };
     }
   }, [authLoading, customerAuthenticated, customer, router, loadNotifications]);

@@ -29,7 +29,6 @@ import {
   Phone,
   Search,
   Send,
-  XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -439,22 +438,35 @@ export function Module08DealerEnquiries({
                 />
               </div>
 
-              <DialogFooter className="flex-wrap gap-2">
-                {normalizeStatus(selectedEnquiry.status) !== 'closed' && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={async () => {
-                      await handleUpdateStatus(selectedEnquiry, 'closed');
-                      setSelectedEnquiry(null);
-                    }}
-                    className="text-xs gap-1"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Close Lead
-                  </Button>
-                )}
-                <Button type="submit" disabled={saving} className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold gap-1.5">
+              <DialogFooter className="flex-wrap gap-2 justify-between">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['pending', 'viewed', 'responded', 'resolved', 'closed'] as const).map((statusOption) => {
+                    const currentStatus = normalizeStatus(selectedEnquiry.status);
+                    const isCurrent = currentStatus === statusOption;
+                    const rank: Record<string, number> = {
+                      pending: 0,
+                      viewed: 1,
+                      responded: 2,
+                      resolved: 3,
+                      closed: 4,
+                    };
+                    const isBackward = rank[statusOption] < rank[currentStatus];
+                    return (
+                      <Button
+                        key={statusOption}
+                        type="button"
+                        size="sm"
+                        variant={isCurrent ? 'default' : 'outline'}
+                        disabled={saving || isCurrent || isBackward}
+                        onClick={() => handleUpdateStatus(selectedEnquiry, statusOption)}
+                        className="h-8 px-2.5 text-[11px] capitalize"
+                      >
+                        {statusOption}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <Button type="submit" disabled={saving || normalizeStatus(selectedEnquiry.status) === 'closed'} className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold gap-1.5">
                   <Send className="h-3.5 w-3.5" /> {saving ? 'Sending...' : 'Send Reply to Customer'}
                 </Button>
               </DialogFooter>

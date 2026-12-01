@@ -88,11 +88,11 @@ export function CustomerEnquiriesClient() {
     if (customer) {
       loadEnquiries();
 
-      const handleSync = () => loadEnquiries();
-      window.addEventListener('dc-sync-event', handleSync);
+      const handleSync = (e: StorageEvent) => {
+        if (e.key === 'dc_sync_signal' || e.key === null) loadEnquiries();
+      };
       window.addEventListener('storage', handleSync);
       return () => {
-        window.removeEventListener('dc-sync-event', handleSync);
         window.removeEventListener('storage', handleSync);
       };
     }

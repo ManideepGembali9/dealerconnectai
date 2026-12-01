@@ -84,7 +84,7 @@ export function DealerShell({
   const activeTitle = activeItem?.translations?.[lang] || activeItem?.translations?.['en'] || activeItem?.title || 'Dashboard';
 
   const handleSelectTab = async (item: DealerMenuItem) => {
-    if (item.id === '15-logout') {
+    if (item.id === '09-logout') {
       await signOut('dealer');
       return;
     }
@@ -139,20 +139,20 @@ export function DealerShell({
           </Button>
         </div>
 
-        {/* 15 Ordered Navigation Items */}
+        {/* 9 Ordered Navigation Items */}
         <div
           className="flex-1 min-h-0 overflow-y-auto scroll-smooth scrollbar-hide px-3 py-4 space-y-1 touch-pan-y"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {DEALER_MENU_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
-            const isLogout = item.id === '15-logout';
+            const isLogout = item.id === '09-logout';
             const displayTitle = item.translations?.[lang] || item.translations?.['en'] || item.title;
             const hasBadge =
-              (item.id === '08-enquiries' && pendingEnquiriesCount > 0) ||
-              (item.id === '07-stock' && outOfStockCount > 0);
+              (item.id === '04-enquiries' && pendingEnquiriesCount > 0) ||
+              (item.id === '03-inventory' && outOfStockCount > 0);
             const badgeCount =
-              item.id === '08-enquiries' ? pendingEnquiriesCount : outOfStockCount;
+              item.id === '04-enquiries' ? pendingEnquiriesCount : outOfStockCount;
 
             return (
               <button
@@ -191,7 +191,7 @@ export function DealerShell({
                     className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
                       isActive
                         ? 'bg-white text-black dark:bg-black dark:text-white'
-                        : 'bg-destructive text-destructive-foreground animate-pulse'
+                        : 'bg-destructive text-destructive-foreground'
                     }`}
                   >
                     {badgeCount}
@@ -275,7 +275,7 @@ export function DealerShell({
                 >
                   {DEALER_MENU_ITEMS.map((item) => {
                     const isActive = activeTab === item.id;
-                    const isLogout = item.id === '15-logout';
+                    const isLogout = item.id === '09-logout';
                     const displayTitle = item.translations?.[lang] || item.translations?.['en'] || item.title;
                     return (
                       <button
@@ -360,16 +360,16 @@ export function DealerShell({
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => onTabChange('02-profile')}
+                  onClick={() => onTabChange('07-profile')}
                   className="text-xs cursor-pointer"
                 >
                   <Store className="mr-2 h-4 w-4" /> Shop Profile
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => onTabChange('14-settings')}
+                  onClick={() => onTabChange('08-settings')}
                   className="text-xs cursor-pointer"
                 >
-                  <Settings className="mr-2 h-4 w-4" /> Account Settings
+                  <Settings className="mr-2 h-4 w-4" /> Settings
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -399,10 +399,10 @@ export function DealerShell({
         >
           <div className="flex items-center justify-around px-1 py-1.5">
             {[
-              { id: '01-dashboard', label: 'Home', icon: LayoutDashboard },
-              { id: '03-products', label: 'Products', icon: Package, badge: outOfStockCount },
-              { id: '08-enquiries', label: 'Leads', icon: MessageSquareText, badge: pendingEnquiriesCount },
-              { id: '13-support', label: 'Support', icon: HelpCircle },
+              { id: '01-dashboard', label: 'Dashboard', icon: LayoutDashboard },
+              { id: '02-catalogue', label: 'Catalogue', icon: PlusCircle },
+              { id: '03-inventory', label: 'Inventory', icon: Boxes, badge: outOfStockCount },
+              { id: '04-enquiries', label: 'Enquiries', icon: MessageSquareText, badge: pendingEnquiriesCount },
             ].map((item) => {
               const IconComp = item.icon;
               const isActive = activeTab === item.id;

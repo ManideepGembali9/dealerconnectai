@@ -55,14 +55,16 @@ export function Module11Notifications({ onNavigateTab }: Props) {
     if (n.link_url && n.link_url.includes('?tab=') && onNavigateTab) {
       const tab = n.link_url.split('?tab=')[1]?.split('&')[0];
       if (tab) {
-        onNavigateTab(tab);
+        onNavigateTab(tab === '08-enquiries' ? '15-dealer-leads' : tab);
         return;
       }
     }
     if (n.type === 'new_enquiry' || n.type === 'enquiry_update') {
-      onNavigateTab?.('08-enquiries');
-    } else if (n.type === 'new_review' || n.type === 'review_update' || n.type === 'moderation_update') {
+      onNavigateTab?.('15-dealer-leads');
+    } else if (n.type === 'new_review' || n.type === 'review_update') {
       onNavigateTab?.('09-reviews');
+    } else if (n.type === 'moderation_update') {
+      onNavigateTab?.('05-dealer-products');
     } else if (n.type === 'dealer_application') {
       onNavigateTab?.('02-dealers');
     }

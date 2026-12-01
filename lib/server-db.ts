@@ -661,6 +661,8 @@ export function createNotificationInState(
       (n.recipient_id || n.customer_id || '').toLowerCase() === normalizedRecipient &&
       n.recipient_role === input.recipientRole &&
       n.type === input.type &&
+      n.title === input.title &&
+      n.message === input.message &&
       (input.relatedRecordId ? n.related_record_id === input.relatedRecordId : false) &&
       !n.is_read &&
       Date.now() - new Date(n.created_at).getTime() < 5000

@@ -84,8 +84,8 @@ export function AdminDealerProductsReview() {
   const [infoRequestText, setInfoRequestText] = useState('');
   const [showHistoryModal, setShowHistoryModal] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isInitial = false) => {
+    if (isInitial) setLoading(true);
     try {
       const [allProds, masterList, allDealers, allCategories, logsRes] = await Promise.all([
         getDbProducts({ includeUnapproved: true }),
@@ -109,23 +109,15 @@ export function AdminDealerProductsReview() {
     } catch {
       toast.error('Failed to load dealer product submissions');
     } finally {
-      setLoading(false);
+      if (isInitial) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-    const handleSync = (e: Event) => {
-      const detail = (e as CustomEvent)?.detail;
-      if (!detail || detail.type === 'products') {
-        loadData();
-      }
-    };
-    window.addEventListener('dc-sync-event', handleSync);
-    return () => window.removeEventListener('dc-sync-event', handleSync);
+    loadData(true);
   }, [loadData]);
 
-  useRealtimeSync(['products', 'dealers', 'moderation_logs'], () => loadData());
+  useRealtimeSync(['products', 'dealers', 'moderation_logs'], () => loadData(false));
 
   const enrichedProducts = useMemo(() => {
     const dealerMap = new Map<string, Dealer>(dealers.map((d) => [d.id, d]));
@@ -364,7 +356,7 @@ export function AdminDealerProductsReview() {
             </SelectContent>
           </Select>
 
-          <Button variant="outline" size="sm" onClick={loadData} className="h-9 px-3 text-xs">
+          <Button variant="outline" size="sm" onClick={() => loadData(false)} className="h-9 px-3 text-xs">
             <RefreshCw className={`h-3.5 w-3.5 mr-1 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </Button>
 
@@ -511,8 +503,8 @@ export function AdminDealerProductsReview() {
                                 </Badge>
                               )}
                               {p.master_product_id && (
-                                <Badge className="bg-primary/10 text-primary border-primary/20 text-[9px] px-1.5 py-0 h-4">
-                                  Catalogue Clone
+                                <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4">
+                                  Master Linked
                                 </Badge>
                               )}
                             </div>
@@ -575,9 +567,16 @@ export function AdminDealerProductsReview() {
                           </div>
                         )}
                         {mod === 'approved' && (
-                          <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
-                            <CheckCircle2 className="h-3 w-3" /> Approved &amp; Live
-                          </Badge>
+                          <div className="space-y-0.5">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
+                              <CheckCircle2 className="h-3 w-3" /> Approved &amp; Live
+                            </Badge>
+                            {p.approved_by && (
+                              <p className="text-[10px] text-muted-foreground">
+                                By {p.approved_by}
+                              </p>
+                            )}
+                          </div>
                         )}
                         {mod === 'rejected' && (
                           <div className="space-y-1">

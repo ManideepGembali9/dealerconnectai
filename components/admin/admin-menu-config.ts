@@ -75,24 +75,14 @@ export const DEFAULT_ADMIN_MENU: AdminMenuItem[] = [
     order: 6,
   },
   {
-    id: '08-enquiries',
-    number: '07',
-    title: 'Customer Enquiries',
-    shortDesc: 'Customer queries, quotes & showroom leads',
-    iconName: 'MessageSquareText',
-    group: 'Engagement & Moderation',
-    enabled: true,
-    order: 7,
-  },
-  {
     id: '15-dealer-leads',
-    number: '08',
+    number: '07',
     title: 'Dealer Enquiry & Lead Management',
     shortDesc: 'Dealer-to-Admin support tickets & partner escalations',
     iconName: 'Headphones',
     group: 'Engagement & Moderation',
     enabled: true,
-    order: 8,
+    order: 7,
   },
   {
     id: '09-reviews',
@@ -164,7 +154,9 @@ export function getStoredAdminMenu(): AdminMenuItem[] {
   try {
     const raw = localStorage.getItem(MENU_STORAGE_KEY);
     if (!raw) return DEFAULT_ADMIN_MENU;
-    const parsed = (JSON.parse(raw) as AdminMenuItem[]).filter((item) => item.id !== '06-brands');
+    const parsed = (JSON.parse(raw) as AdminMenuItem[]).filter(
+      (item) => item.id !== '06-brands' && item.id !== '08-enquiries'
+    );
     // Ensure all current items exist even if an older stored version has missing items
     const existingIds = new Set(parsed.map((item) => item.id));
     const merged = [...parsed];
@@ -174,14 +166,14 @@ export function getStoredAdminMenu(): AdminMenuItem[] {
       } else {
         // Keep renamed titles up to date when defaults evolve
         const idx = merged.findIndex((m) => m.id === def.id);
-        if (idx >= 0 && def.id === '08-enquiries') {
+        if (idx >= 0) {
           merged[idx] = { ...merged[idx], title: def.title, shortDesc: def.shortDesc };
         }
       }
     }
-    // Always keep locked items enabled
+    // Always keep locked items enabled and exclude retired menus
     return merged
-      .filter((item) => item.id !== '06-brands')
+      .filter((item) => item.id !== '06-brands' && item.id !== '08-enquiries')
       .map((item) => (item.locked ? { ...item, enabled: true } : item))
       .sort((a, b) => a.order - b.order);
   } catch {

@@ -14,7 +14,6 @@ import { Module03Customers } from '@/components/admin/modules/module-03-customer
 import { Module04Products } from '@/components/admin/modules/module-04-products';
 import { Module05Categories } from '@/components/admin/modules/module-05-categories';
 import { Module07Inventory } from '@/components/admin/modules/module-07-inventory';
-import { Module08Enquiries } from '@/components/admin/modules/module-08-enquiries';
 import { Module09Reviews } from '@/components/admin/modules/module-09-reviews';
 import { Module10Homepage } from '@/components/admin/modules/module-10-homepage';
 import { Module11Notifications } from '@/components/admin/modules/module-11-notifications';
@@ -45,6 +44,9 @@ export function AdminDashboardClient() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
+  const [dealerEnquiries, setDealerEnquiries] = useState<import('@/lib/types').DealerSupportEnquiry[]>([]);
+  const [dealerApplications, setDealerApplications] = useState<import('@/lib/types').DealerApplication[]>([]);
+  const [adminNotifications, setAdminNotifications] = useState<import('@/lib/types').Notification[]>([]);
   const [searchLogs, setSearchLogs] = useState<any[]>([]);
   const [customerCount, setCustomerCount] = useState(0);
   const [dataLoading, setDataLoading] = useState(true);
@@ -53,7 +55,7 @@ export function AdminDashboardClient() {
   const loadPlatformData = useCallback(async (isInitial = false) => {
     if (isInitial) setDataLoading(true);
     try {
-      const [dls, prods, cats, revs, logs, enqs, srvCustomers] = await Promise.all([
+      const [dls, prods, cats, revs, logs, enqs, srvCustomers, dEnqs, dApps, adminNotes] = await Promise.all([
         getDbDealers(),
         getDbProducts({ includeUnapproved: true }),
         getDbCategories(),
@@ -61,6 +63,9 @@ export function AdminDashboardClient() {
         supabase.from('search_logs').select('*').limit(100),
         getDbEnquiries(),
         apiSync.fetchAdminCustomers().catch(() => []),
+        apiSync.fetchDealerEnquiries().catch(() => []),
+        apiSync.fetchDealerApplications().catch(() => []),
+        apiSync.fetchNotifications('admin').catch(() => []),
       ]);
 
       setDealers(dls);
@@ -69,10 +74,13 @@ export function AdminDashboardClient() {
       setReviews(revs);
       setSearchLogs(logs?.data || []);
 
-      // Compute customer count from live server registry + fallback
+      // Compute customer count strictly from real server database records
       const registryCount = Array.isArray(srvCustomers) ? srvCustomers.length : 0;
-      setCustomerCount(Math.max(registryCount, 5));
+      setCustomerCount(registryCount);
       setEnquiries(enqs);
+      setDealerEnquiries(Array.isArray(dEnqs) ? dEnqs : []);
+      setDealerApplications(Array.isArray(dApps) ? dApps : []);
+      setAdminNotifications(Array.isArray(adminNotes) ? adminNotes : []);
     } catch (err) {
       console.error('Failed to load platform data:', err);
     } finally {
@@ -83,7 +91,9 @@ export function AdminDashboardClient() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
-      if (tabParam) setActiveTab(tabParam);
+      if (tabParam) {
+        setActiveTab(tabParam === '08-enquiries' ? '15-dealer-leads' : tabParam);
+      }
     }
   }, []);
 
@@ -96,15 +106,15 @@ export function AdminDashboardClient() {
     if (adminAuthenticated) {
       loadPlatformData(true);
 
-      const handleSync = () => {
-        loadPlatformData(false);
+      const handleSync = (e: StorageEvent) => {
+        if (e.key === 'dc_sync_signal' || e.key === null) {
+          loadPlatformData(false);
+        }
       };
 
       window.addEventListener('storage', handleSync);
-      window.addEventListener('dc-sync-event', handleSync);
       return () => {
         window.removeEventListener('storage', handleSync);
-        window.removeEventListener('dc-sync-event', handleSync);
       };
     }
   }, [adminAuthenticated, loadPlatformData]);
@@ -170,8 +180,8 @@ export function AdminDashboardClient() {
   }
 
   const pendingDealersCount = dealers.filter((d) => d.status === 'pending').length;
-  const openEnquiriesCount = enquiries.filter(
-    (e) => e.status !== 'resolved' && e.status !== 'closed' && (e as any).status !== 'completed'
+  const openEnquiriesCount = dealerEnquiries.filter(
+    (e) => e.status !== 'resolved' && e.status !== 'closed'
   ).length;
 
   return (
@@ -190,6 +200,9 @@ export function AdminDashboardClient() {
           customerCount={customerCount}
           reviews={reviews}
           enquiries={enquiries}
+          dealerEnquiries={dealerEnquiries}
+          dealerApplications={dealerApplications}
+          adminNotifications={adminNotifications}
           searchLogs={searchLogs}
           onNavigateTab={setActiveTab}
           onOpenLayoutManager={() => {
@@ -236,18 +249,8 @@ export function AdminDashboardClient() {
         />
       )}
 
-      {/* 08. Customer Enquiries */}
-      {activeTab === '08-enquiries' && (
-        <Module08Enquiries
-          enquiries={enquiries}
-          dealers={dealers}
-          products={products}
-          onRefreshEnquiries={loadPlatformData}
-        />
-      )}
-
       {/* 15. Dealer Enquiry & Lead Management */}
-      {(activeTab === '15-dealer-leads' || activeTab === '06-brands') && (
+      {(activeTab === '15-dealer-leads' || activeTab === '06-brands' || activeTab === '08-enquiries') && (
         <Module15DealerLeads dealers={dealers} />
       )}
 

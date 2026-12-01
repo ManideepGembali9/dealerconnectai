@@ -203,6 +203,8 @@ export type Product = {
   master_product_id?: string | null;
   admin_info_request?: string | null;
   rejection_reason?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
   brand_name?: string | null;
   price_history?: Array<{
     old_price: number;

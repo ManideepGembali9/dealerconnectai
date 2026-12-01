@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
 import type { Dealer } from '@/lib/types';
-import { KeyRound, LogOut, Settings, ShieldCheck } from 'lucide-react';
+import { KeyRound, Settings, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -16,7 +16,7 @@ type Module14Props = {
 };
 
 export function Module14DealerSettings({ dealer }: Module14Props) {
-  const { changePassword, signOut } = useAuth();
+  const { changePassword } = useAuth();
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -41,18 +41,6 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
       toast.error('New passwords do not match');
       return;
     }
-    if (currentPw.trim()) {
-      const storedPw =
-        localStorage.getItem(`dc-dealer-pw-${dealer.id}`) ||
-        localStorage.getItem(`dc-dealer-pw-${dealer.email.toLowerCase().trim()}`) ||
-        (dealer as any).dealer_password ||
-        'dealer123';
-      if (currentPw !== storedPw) {
-        setFeedback({ type: 'error', text: 'Current password is incorrect' });
-        toast.error('Current password is incorrect');
-        return;
-      }
-    }
 
     setSaving(true);
     try {
@@ -75,25 +63,13 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <Settings className="h-7 w-7 text-foreground" /> Account Settings & Security
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Manage your dealer login credentials, merchant verification status & session
-          </p>
-        </div>
-
-        <Button
-          variant="destructive"
-          onClick={async () => {
-            await signOut('dealer');
-          }}
-          className="font-bold gap-1.5 self-start sm:self-auto"
-        >
-          <LogOut className="h-4 w-4" /> Dealer Logout
-        </Button>
+      <div>
+        <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
+          <Settings className="h-7 w-7 text-foreground" /> Account Settings &amp; Security
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Manage your dealer login credentials and merchant verification status
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

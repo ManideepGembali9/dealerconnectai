@@ -190,11 +190,11 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
 
   useEffect(() => {
     loadCatalogData();
-    const handleSync = () => loadCatalogData();
-    window.addEventListener('dc-sync-event', handleSync);
+    const handleSync = (e: StorageEvent) => {
+      if (e.key === 'dc_sync_signal' || e.key === null) loadCatalogData();
+    };
     window.addEventListener('storage', handleSync);
     return () => {
-      window.removeEventListener('dc-sync-event', handleSync);
       window.removeEventListener('storage', handleSync);
     };
   }, [loadCatalogData]);
@@ -560,11 +560,11 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
   return (
     <div className="min-h-[calc(100vh-5rem)] bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <h1 className="text-lg font-extrabold tracking-tight text-foreground">Category</h1>
+        <div className="relative mx-auto flex h-14 max-w-7xl items-center justify-center gap-3 px-4 sm:px-6">
+          <h1 className="text-lg font-extrabold tracking-tight text-foreground text-center">Category</h1>
           <Link
             href="/"
-            className="hidden md:inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            className="absolute right-4 sm:right-6 hidden md:inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
             Home
           </Link>

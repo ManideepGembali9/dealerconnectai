@@ -1,6 +1,5 @@
 'use client';
 
-import { DealerCatalogClient } from '@/components/dealer-catalog-client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -22,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { apiSync } from '@/lib/api-sync';
 import {
@@ -73,10 +72,10 @@ export function Module03DealerProducts({
   dealer,
   products,
   onRefreshProducts,
+  onNavigateTab,
   defaultSubTab = 'all',
 }: Module03Props) {
   const [subTab, setSubTab] = useState<SubTabKey>(defaultSubTab);
-  const [catalogMode, setCatalogMode] = useState<'catalogue' | 'request'>('catalogue');
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterStock, setFilterStock] = useState<string>('all');
@@ -342,6 +341,29 @@ export function Module03DealerProducts({
     }
   };
 
+  const handleToggleActive = async (p: Product) => {
+    const nextActive = p.is_active === false;
+    try {
+      const updated = await saveDbProduct(
+        {
+          id: p.id,
+          dealer_id: dealer.id,
+          is_active: nextActive,
+        },
+        { isUpdate: true }
+      );
+      broadcastSync('products', updated);
+      const msg = `"${updated.name}" is now ${nextActive ? 'Active (visible if approved)' : 'Inactive (paused from storefront)'}.`;
+      setFeedback({ type: 'success', text: msg });
+      toast.success(msg);
+      await onRefreshProducts();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to toggle product status';
+      setFeedback({ type: 'error', text: msg });
+      toast.error(msg);
+    }
+  };
+
   const handleRemoveFromShop = async (id: string, name: string) => {
     if (!confirm(`Remove "${name}" from your shop inventory? Master catalog items remain unaffected.`)) return;
     try {
@@ -372,36 +394,21 @@ export function Module03DealerProducts({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <Package className="h-7 w-7 text-foreground" /> My Products &amp; Inventory ({counts.all})
+            <Package className="h-7 w-7 text-foreground" /> My Inventory ({counts.all})
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Unified catalog selection, custom product submissions, approval tracking, pricing &amp; live stock management
+            Manage only your shop&apos;s products — pricing, stock counts, availability, active visibility &amp; Admin approval status
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="outline"
             size="sm"
-            onClick={() => {
-              setCatalogMode('request');
-              setSubTab('add');
-            }}
-            className="h-9 text-xs font-semibold"
-          >
-            <Plus className="h-3.5 w-3.5 mr-1" /> Submit New Product
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setCatalogMode('catalogue');
-              setSubTab('add');
-            }}
+            onClick={() => onNavigateTab?.('02-catalogue')}
             className="h-9 font-bold gap-1.5 bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white shadow-sm"
           >
-            <Plus className="h-4 w-4" /> Add Products from Catalogue
+            <Plus className="h-4 w-4" /> Browse Product Catalogue
           </Button>
         </div>
       </div>
@@ -425,14 +432,11 @@ export function Module03DealerProducts({
         </div>
       )}
 
-      {/* 6 Consolidated Navigation Tabs */}
-      <Tabs value={subTab} onValueChange={(v) => setSubTab(v as SubTabKey)}>
+      {/* 5 Pure Inventory Filter Tabs */}
+      <Tabs value={subTab === 'add' ? 'all' : subTab} onValueChange={(v) => setSubTab(v as SubTabKey)}>
         <TabsList className="flex flex-wrap h-auto gap-1 p-1.5 bg-muted/60 w-full justify-start">
           <TabsTrigger value="all" className="text-xs font-bold gap-1.5">
             <Layers className="h-3.5 w-3.5" /> All Products ({counts.all})
-          </TabsTrigger>
-          <TabsTrigger value="add" className="text-xs font-bold gap-1.5">
-            <Plus className="h-3.5 w-3.5 text-foreground" /> Add Product
           </TabsTrigger>
           <TabsTrigger value="pending" className="text-xs font-bold gap-1.5">
             <Clock className="h-3.5 w-3.5 text-foreground" /> Pending Approval ({counts.pending})
@@ -448,19 +452,7 @@ export function Module03DealerProducts({
           </TabsTrigger>
         </TabsList>
 
-        {/* TAB: ADD PRODUCT (Catalogue + Request New Product) */}
-        <TabsContent value="add" className="mt-4">
-          <DealerCatalogClient
-            dealer={dealer}
-            initialMode={catalogMode}
-            onInventoryChanged={async () => {
-              await onRefreshProducts();
-            }}
-          />
-        </TabsContent>
-
-        {/* SHARED LIST VIEW FOR ALL OTHER 5 TABS */}
-        {subTab !== 'add' && (
+        {true && (
           <div className="mt-4 space-y-4">
             {/* Configurable Low Stock Alert Bar & Bulk Stock Bar */}
             {(subTab === 'low_stock' || bulkMode || subTab === 'all') && (
@@ -653,7 +645,7 @@ export function Module03DealerProducts({
                       )}
 
                       <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <Button
                             size="sm"
                             variant="outline"
@@ -666,9 +658,17 @@ export function Module03DealerProducts({
                               </>
                             ) : (
                               <>
-                                <Edit className="h-3.5 w-3.5 mr-1" /> Edit Price &amp; Stock
+                                <Edit className="h-3.5 w-3.5 mr-1" /> Edit / Stock
                               </>
                             )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant={p.is_active === false ? 'secondary' : 'outline'}
+                            onClick={() => handleToggleActive(p)}
+                            className="h-8 px-2.5 text-[11px] font-semibold rounded-xl"
+                          >
+                            {p.is_active === false ? 'Activate' : 'Deactivate'}
                           </Button>
                           <Button
                             size="sm"
@@ -881,6 +881,16 @@ export function Module03DealerProducts({
                                 title="View price history"
                               >
                                 <History className="h-3.5 w-3.5" />
+                              </Button>
+
+                              <Button
+                                size="sm"
+                                variant={p.is_active === false ? 'secondary' : 'outline'}
+                                onClick={() => handleToggleActive(p)}
+                                className="h-8 px-2 text-[11px] font-semibold"
+                                title={p.is_active === false ? 'Activate product in storefront' : 'Deactivate product from storefront'}
+                              >
+                                {p.is_active === false ? 'Activate' : 'Deactivate'}
                               </Button>
 
                               {(mod === 'rejected' || mod === 'flagged') ? (

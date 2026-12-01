@@ -5,17 +5,18 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { formatCompact,formatINR,getEffectivePrice,timeAgo } from '@/lib/format';
-import type { Dealer,Enquiry,Product,Review } from '@/lib/types';
+import type { Dealer, Enquiry, Notification, Product, Review } from '@/lib/types';
 import {
-  AlertTriangle,
   ArrowUpRight,
+  Bell,
   CheckCircle2,
   Clock,
   DollarSign,
   Eye,
   MessageSquare,
   Package,
-  Plus,ShieldCheck,
+  Plus,
+  ShieldCheck,
   Store,
   TrendingUp,
   UserCheck
@@ -27,6 +28,7 @@ type Module01Props = {
   products: Product[];
   enquiries: Enquiry[];
   reviews: Review[];
+  notifications?: Notification[];
   onNavigateTab: (tabId: string) => void;
 };
 
@@ -34,21 +36,34 @@ export function Module01DealerDashboard({
   dealer,
   products,
   enquiries,
-  reviews,
+  notifications = [],
   onNavigateTab,
 }: Module01Props) {
   const stats = useMemo(() => {
     const totalListed = products.length;
+    const activeProducts = products.filter(
+      (p) => p.is_active !== false && (p.moderation_status || 'approved') === 'approved'
+    ).length;
+    const pendingApprovals = products.filter(
+      (p) => (p.moderation_status || 'pending') === 'pending'
+    ).length;
     const available = products.filter(
       (p) => p.stock_status === 'in_stock' || p.stock_status === 'limited'
     ).length;
     const outOfStock = products.filter((p) => p.stock_status === 'out_of_stock').length;
+
+    const totalEnquiries = enquiries.length;
     const pendingEnquiries = enquiries.filter(
-      (e) =>
-        e.status === 'pending' ||
-        e.status === 'viewed' ||
-        (e as any).status === 'new'
+      (e) => !e.status || e.status === 'pending' || e.status === 'viewed'
     ).length;
+    const respondedEnquiries = enquiries.filter(
+      (e) => e.status === 'responded'
+    ).length;
+    const resolvedEnquiries = enquiries.filter(
+      (e) => e.status === 'resolved'
+    ).length;
+    const closedEnquiries = enquiries.filter((e) => e.status === 'closed').length;
+
     const totalViews = products.reduce((sum, p) => sum + (p.view_count || 0), 0);
     const totalInventoryValue = products.reduce(
       (sum, p) => sum + getEffectivePrice(p.price, p.discount_price) * (p.stock_qty || 1),
@@ -70,9 +85,15 @@ export function Module01DealerDashboard({
 
     return {
       totalListed,
+      activeProducts,
+      pendingApprovals,
       available,
       outOfStock,
+      totalEnquiries,
       pendingEnquiries,
+      respondedEnquiries,
+      resolvedEnquiries,
+      closedEnquiries,
       totalViews,
       totalInventoryValue,
       profilePercent,
@@ -85,9 +106,13 @@ export function Module01DealerDashboard({
       .slice(0, 4);
   }, [enquiries]);
 
-  const topProducts = useMemo(() => {
+  const recentProductUpdates = useMemo(() => {
     return [...products]
-      .sort((a, b) => (b.view_count || 0) - (a.view_count || 0))
+      .sort(
+        (a, b) =>
+          new Date(b.updated_at || b.created_at).getTime() -
+          new Date(a.updated_at || a.created_at).getTime()
+      )
       .slice(0, 4);
   }, [products]);
 
@@ -97,7 +122,7 @@ export function Module01DealerDashboard({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-neutral-900 dark:bg-neutral-100 animate-pulse" />
+            <span className="flex h-2.5 w-2.5 rounded-full bg-neutral-900 dark:bg-neutral-100" />
             <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
               {dealer.shop_name}
             </h1>
@@ -110,15 +135,15 @@ export function Module01DealerDashboard({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            onClick={() => onNavigateTab('03-products')}
+            onClick={() => onNavigateTab('02-catalogue')}
             className="h-9 gap-1.5 font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white shadow-sm"
           >
-            <Plus className="h-4 w-4" /> Add Products
+            <Plus className="h-4 w-4" /> Browse Catalogue
           </Button>
           <Button
             size="sm"
             variant="outline"
-            onClick={() => onNavigateTab('02-profile')}
+            onClick={() => onNavigateTab('07-profile')}
             className="h-9 gap-1.5 font-semibold text-xs"
           >
             Edit Shop Profile
@@ -144,7 +169,7 @@ export function Module01DealerDashboard({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => onNavigateTab('02-profile')}
+            onClick={() => onNavigateTab('07-profile')}
             className="h-8 text-xs font-semibold shrink-0"
           >
             Complete Profile →
@@ -152,50 +177,70 @@ export function Module01DealerDashboard({
         </Card>
       )}
 
-      {/* 6 Essential Performance Metric Cards */}
+      {/* Performance & Enquiry Summary Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
+        <Card
+          onClick={() => onNavigateTab('03-inventory')}
+          className="cursor-pointer p-3.5 border-border/80 shadow-sm transition-all hover:border-border"
+        >
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold">Total Listed</span>
+            <span className="text-[11px] font-semibold">Shop Products</span>
             <Package className="h-4 w-4 text-foreground" />
           </div>
           <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {stats.totalListed}
           </div>
-          <div className="mt-1 text-[10px] text-muted-foreground">Shop catalog</div>
+          <div className="mt-1 text-[10px] text-muted-foreground">
+            {stats.activeProducts} active • {stats.pendingApprovals} pending
+          </div>
         </Card>
 
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
+        <Card
+          onClick={() => onNavigateTab('03-inventory')}
+          className="cursor-pointer p-3.5 border-border/80 shadow-sm transition-all hover:border-border"
+        >
           <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold">Available</span>
-            <CheckCircle2 className="h-4 w-4 text-foreground" />
-          </div>
-          <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
-            {stats.available}
-          </div>
-          <div className="mt-1 text-[10px] text-muted-foreground">In stock for buyers</div>
-        </Card>
-
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-destructive/50">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold">Out of Stock</span>
-            <AlertTriangle className="h-4 w-4 text-destructive" />
-          </div>
-          <div className="mt-2 text-xl font-bold tracking-tight text-destructive">
-            {stats.outOfStock}
-          </div>
-          <div className="mt-1 text-[10px] text-muted-foreground">Needs replenishment</div>
-        </Card>
-
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-semibold">Pending Leads</span>
+            <span className="text-[11px] font-semibold">Pending Approvals</span>
             <Clock className="h-4 w-4 text-foreground" />
           </div>
           <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
-            {stats.pendingEnquiries}
+            {stats.pendingApprovals}
           </div>
-          <div className="mt-1 text-[10px] text-muted-foreground">Open buyer queries</div>
+          <div className="mt-1 text-[10px] text-muted-foreground">
+            {stats.outOfStock} out of stock
+          </div>
+        </Card>
+
+        <Card
+          onClick={() => onNavigateTab('04-enquiries')}
+          className="cursor-pointer p-3.5 border-border/80 shadow-sm transition-all hover:border-border"
+        >
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span className="text-[11px] font-semibold">Total Enquiries</span>
+            <MessageSquare className="h-4 w-4 text-foreground" />
+          </div>
+          <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
+            {stats.totalEnquiries}
+          </div>
+          <div className="mt-1 text-[10px] text-muted-foreground">
+            {stats.pendingEnquiries} pending • {stats.respondedEnquiries} responded
+          </div>
+        </Card>
+
+        <Card
+          onClick={() => onNavigateTab('04-enquiries')}
+          className="cursor-pointer p-3.5 border-border/80 shadow-sm transition-all hover:border-border"
+        >
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span className="text-[11px] font-semibold">Resolved / Closed</span>
+            <CheckCircle2 className="h-4 w-4 text-foreground" />
+          </div>
+          <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
+            {stats.resolvedEnquiries + stats.closedEnquiries}
+          </div>
+          <div className="mt-1 text-[10px] text-muted-foreground">
+            {stats.resolvedEnquiries} resolved • {stats.closedEnquiries} closed
+          </div>
         </Card>
 
         <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-primary/50">
@@ -230,47 +275,47 @@ export function Module01DealerDashboard({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onNavigateTab('03-products')}
+            onClick={() => onNavigateTab('03-inventory')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <Package className="h-3.5 w-3.5 text-foreground" /> My Products
+            <Package className="h-3.5 w-3.5 text-foreground" /> My Inventory
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onNavigateTab('03-products')}
+            onClick={() => onNavigateTab('02-catalogue')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <Plus className="h-3.5 w-3.5 text-foreground" /> Add from Catalogue
+            <Plus className="h-3.5 w-3.5 text-foreground" /> Product Catalogue
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onNavigateTab('13-support')}
+            onClick={() => onNavigateTab('05-leads')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <CheckCircle2 className="h-3.5 w-3.5 text-foreground" /> Admin Support
+            <CheckCircle2 className="h-3.5 w-3.5 text-foreground" /> Lead Management
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onNavigateTab('08-enquiries')}
+            onClick={() => onNavigateTab('04-enquiries')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <MessageSquare className="h-3.5 w-3.5 text-foreground" /> Customer Leads
+            <MessageSquare className="h-3.5 w-3.5 text-foreground" /> Enquiries
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onNavigateTab('12-delivery')}
+            onClick={() => onNavigateTab('06-notifications')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-foreground" /> Delivery Radius
+            <ShieldCheck className="h-3.5 w-3.5 text-foreground" /> Notifications
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onNavigateTab('02-profile')}
+            onClick={() => onNavigateTab('07-profile')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
             <Store className="h-3.5 w-3.5 text-foreground" /> Shop Profile
@@ -294,7 +339,7 @@ export function Module01DealerDashboard({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onNavigateTab('08-enquiries')}
+              onClick={() => onNavigateTab('04-enquiries')}
               className="text-xs font-semibold gap-1 text-foreground hover:text-foreground"
             >
               View All ({enquiries.length}) <ArrowUpRight className="h-3 w-3" />
@@ -331,46 +376,43 @@ export function Module01DealerDashboard({
           </div>
         </Card>
 
-        {/* Most Viewed Products in this Shop */}
+        {/* Recent Product Updates & Approvals */}
         <Card className="p-5 border-border/80">
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-primary" /> Most Popular Products
+                <TrendingUp className="h-4 w-4 text-primary" /> Recent Product Updates
               </h3>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Products attracting the highest buyer views
+                Latest approval status &amp; inventory changes
               </p>
             </div>
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => onNavigateTab('03-products')}
+              onClick={() => onNavigateTab('03-inventory')}
               className="text-xs font-semibold gap-1 text-primary hover:underline"
             >
-              Catalog <ArrowUpRight className="h-3 w-3" />
+              My Inventory <ArrowUpRight className="h-3 w-3" />
             </Button>
           </div>
 
           <div className="divide-y divide-border/60">
-            {topProducts.length === 0 ? (
+            {recentProductUpdates.length === 0 ? (
               <div className="py-8 text-center text-xs text-muted-foreground">
-                No products added yet. Use &quot;Add Products&quot; to pick from the master catalog.
+                No products added yet. Open &quot;Product Catalogue&quot; to add items.
               </div>
             ) : (
-              topProducts.map((p, idx) => (
+              recentProductUpdates.map((p) => (
                 <div key={p.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono text-muted-foreground font-bold w-4">#{idx + 1}</span>
-                    <div>
-                      <p className="font-bold text-foreground">{p.name}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {p.category?.name || 'General'} • {formatINR(getEffectivePrice(p.price, p.discount_price))}
-                      </p>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-foreground truncate">{p.name}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {p.category?.name || 'General'} • {formatINR(getEffectivePrice(p.price, p.discount_price))} • {p.stock_qty ?? 0} units
+                    </p>
                   </div>
-                  <Badge variant="secondary" className="font-mono text-[10px]">
-                    {p.view_count || 0} views
+                  <Badge variant="outline" className="font-mono text-[10px] capitalize shrink-0">
+                    {p.moderation_status || (p.is_active ? 'approved' : 'pending')}
                   </Badge>
                 </div>
               ))
@@ -378,6 +420,52 @@ export function Module01DealerDashboard({
           </div>
         </Card>
       </div>
+
+      {/* Recent Dealer Notifications */}
+      <Card className="p-5 border-border/80">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <Bell className="h-4 w-4 text-foreground" /> Recent Notifications
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Enquiry alerts, product approval updates &amp; Admin lead replies
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onNavigateTab('06-notifications')}
+            className="text-xs font-semibold gap-1"
+          >
+            View All ({notifications.length}) <ArrowUpRight className="h-3 w-3" />
+          </Button>
+        </div>
+        <div className="divide-y divide-border/60">
+          {notifications.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              No notifications yet.
+            </div>
+          ) : (
+            notifications.slice(0, 4).map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onNavigateTab('06-notifications')}
+                className="w-full text-left py-2.5 flex items-center justify-between gap-3 hover:bg-muted/30 px-2 rounded-lg transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-foreground truncate">{n.title}</p>
+                  <p className="text-[11px] text-muted-foreground line-clamp-1">{n.message}</p>
+                </div>
+                <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                  {timeAgo(n.created_at)}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </Card>
     </div>
   );
 }

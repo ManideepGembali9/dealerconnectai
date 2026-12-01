@@ -478,6 +478,73 @@ export async function PATCH(request: Request) {
           updated.is_active = true;
           updated.rejection_reason = null;
           updated.admin_info_request = null;
+          updated.approved_by = auth.admin.email;
+          updated.approved_at = nowIso;
+
+          // Atomic Master Catalogue synchronization when approving a dealer product request
+          if (!existing.is_master) {
+            const normalizedName = updated.name.trim().toLowerCase();
+            let linkedMaster = updated.master_product_id
+              ? state.products.find((p) => p.id === updated.master_product_id && p.is_master)
+              : state.products.find(
+                  (p) => p.is_master && p.name.trim().toLowerCase() === normalizedName
+                );
+
+            if (linkedMaster) {
+              // Ensure existing master item is approved and active
+              const mIdx = state.products.findIndex((p) => p.id === linkedMaster!.id);
+              if (mIdx >= 0) {
+                state.products[mIdx] = {
+                  ...state.products[mIdx],
+                  moderation_status: 'approved',
+                  is_active: true,
+                  approved_by: state.products[mIdx].approved_by || auth.admin.email,
+                  approved_at: state.products[mIdx].approved_at || nowIso,
+                  updated_at: nowIso,
+                };
+              }
+              updated.master_product_id = linkedMaster.id;
+            } else {
+              const masterId = `prod-master-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+              const masterSlug =
+                `${updated.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 42)}-master-${Date.now().toString(36)}`;
+              const createdMaster: Product = {
+                ...updated,
+                id: masterId,
+                slug: masterSlug,
+                dealer_id: null,
+                dealer: null,
+                is_master: true,
+                master_product_id: null,
+                moderation_status: 'approved',
+                is_active: true,
+                approved_by: auth.admin.email,
+                approved_at: nowIso,
+                created_at: nowIso,
+                updated_at: nowIso,
+              };
+              state.products = [createdMaster, ...state.products];
+              updated.master_product_id = createdMaster.id;
+            }
+
+            // Guard against duplicate approved shop listings for the same dealer & master product
+            if (updated.dealer_id && updated.master_product_id) {
+              const dupShopListing = state.products.find(
+                (p) =>
+                  p.id !== updated.id &&
+                  !p.is_master &&
+                  p.dealer_id === updated.dealer_id &&
+                  p.master_product_id === updated.master_product_id &&
+                  p.moderation_status === 'approved'
+              );
+              if (dupShopListing) {
+                return {
+                  error: `Dealer already has an approved listing for this Master Catalogue product (${dupShopListing.name}).`,
+                  status: 409 as const,
+                };
+              }
+            }
+          }
         } else if (modAction === 'reject') {
           updated.moderation_status = 'rejected';
           updated.is_active = false;
@@ -646,11 +713,11 @@ export async function PATCH(request: Request) {
             recipientRole: 'dealer',
             type: 'product_approved',
             title: `Product Approved: ${updated.name}`,
-            message: `Your listing "${updated.name}" is now live in the Customer App!`,
+            message: `Your listing "${updated.name}" is now live in Master Catalogue & Customer App.`,
             productId: updated.id,
             dealerId: updated.dealer_id,
             relatedRecordId: updated.id,
-            linkUrl: '/dealer?tab=03-products',
+            linkUrl: '/dealer?tab=03-inventory',
           });
         } else if (updated.moderation_status === 'rejected') {
           createNotificationInState(state, {
@@ -662,7 +729,7 @@ export async function PATCH(request: Request) {
             productId: updated.id,
             dealerId: updated.dealer_id,
             relatedRecordId: updated.id,
-            linkUrl: '/dealer?tab=03-products',
+            linkUrl: '/dealer?tab=03-inventory',
           });
         } else if (updated.moderation_status === 'flagged') {
           createNotificationInState(state, {
@@ -674,7 +741,7 @@ export async function PATCH(request: Request) {
             productId: updated.id,
             dealerId: updated.dealer_id,
             relatedRecordId: updated.id,
-            linkUrl: '/dealer?tab=03-products',
+            linkUrl: '/dealer?tab=03-inventory',
           });
         }
 
