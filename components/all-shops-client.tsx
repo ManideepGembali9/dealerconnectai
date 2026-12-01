@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   MapPin,
@@ -19,12 +20,21 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { SendEnquiryDialog } from '@/components/send-enquiry-dialog';
+import { useAuth } from '@/lib/auth';
 import { fetchApprovedDealers, fetchProducts } from '@/lib/data';
+import {
+  buildCustomerLoginUrl,
+  clearPendingCustomerAction,
+  peekPendingCustomerAction,
+  savePendingCustomerAction,
+} from '@/lib/pending-action';
 import { useApp } from '@/lib/providers';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Dealer, Product } from '@/lib/types';
 
 export function AllShopsClient() {
+  const router = useRouter();
+  const { customerAuthenticated } = useAuth();
   const { location } = useApp();
   const [dealers, setDealers] = useState<Dealer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -63,6 +73,18 @@ export function AllShopsClient() {
       window.removeEventListener('storage', handleSync);
     };
   }, [loadShopsData]);
+
+  useEffect(() => {
+    if (!customerAuthenticated || dealers.length === 0) return;
+    const pending = peekPendingCustomerAction();
+    if (pending?.type === 'enquiry' && pending.redirect.startsWith('/shops')) {
+      const target = dealers.find((d) => d.id === pending.dealerId);
+      if (target) {
+        setEnquiryDealer(target);
+        clearPendingCustomerAction();
+      }
+    }
+  }, [customerAuthenticated, dealers]);
 
   // Group available products by dealer_id
   const productsByDealer = useMemo(() => {
@@ -267,17 +289,17 @@ export function AllShopsClient() {
                 <div className="mt-3 pt-3 border-t border-border space-y-2">
                   <div className="flex flex-wrap gap-1.5">
                     {dealer.delivery_available && (
-                      <Badge variant="outline" className="text-[10px] border-success/40 text-success px-1.5">
+                      <Badge variant="outline" className="text-[10px] border-border text-foreground px-1.5">
                         Delivery
                       </Badge>
                     )}
                     {dealer.pickup_available && (
-                      <Badge variant="outline" className="text-[10px] border-primary/40 text-primary px-1.5">
+                      <Badge variant="outline" className="text-[10px] border-border text-foreground px-1.5">
                         Pickup
                       </Badge>
                     )}
                     {dealer.whatsapp && (
-                      <Badge variant="outline" className="text-[10px] border-success/40 text-success px-1.5">
+                      <Badge variant="outline" className="text-[10px] border-border text-foreground px-1.5">
                         WhatsApp
                       </Badge>
                     )}
@@ -289,7 +311,18 @@ export function AllShopsClient() {
                     </Button>
                     <Button
                       size="sm"
-                      onClick={() => setEnquiryDealer(dealer)}
+                      onClick={() => {
+                        if (!customerAuthenticated) {
+                          savePendingCustomerAction({
+                            type: 'enquiry',
+                            dealerId: dealer.id,
+                            redirect: '/shops',
+                          });
+                          router.push(buildCustomerLoginUrl('/shops'));
+                          return;
+                        }
+                        setEnquiryDealer(dealer);
+                      }}
                       className="flex-1 h-8 text-xs rounded-xl font-semibold"
                     >
                       <MessageCircle className="h-3.5 w-3.5 mr-1" /> Enquire

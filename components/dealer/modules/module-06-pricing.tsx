@@ -79,7 +79,7 @@ export function Module06DealerPricing({ dealer, products, onRefreshProducts }: M
       {/* Header */}
       <div>
         <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-          <DollarSign className="h-7 w-7 text-emerald-600" /> Price Management
+          <DollarSign className="h-7 w-7 text-foreground" /> Price Management
         </h1>
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
           Set shop showroom retail prices, promotional discount offers & calculate buyer savings
@@ -90,7 +90,7 @@ export function Module06DealerPricing({ dealer, products, onRefreshProducts }: M
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
@@ -123,7 +123,7 @@ export function Module06DealerPricing({ dealer, products, onRefreshProducts }: M
             <Card key={p.id} className="p-3.5 border-border/80 rounded-2xl space-y-2.5 shadow-xs">
               <div>
                 <p className="text-sm font-black text-foreground truncate">{p.name}</p>
-                <p className="text-[11px] text-muted-foreground">Effective: <strong className="text-emerald-600">{formatINR(effective)}</strong></p>
+                <p className="text-[11px] text-muted-foreground">Effective: <strong className="text-foreground">{formatINR(effective)}</strong></p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -152,7 +152,7 @@ export function Module06DealerPricing({ dealer, products, onRefreshProducts }: M
                 size="sm"
                 disabled={!hasChanged || savingId === p.id}
                 onClick={() => handlePriceUpdate(p)}
-                className="w-full h-9 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="w-full h-9 text-xs font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
               >
                 {savingId === p.id ? 'Saving...' : 'Update Price'}
               </Button>
@@ -236,7 +236,7 @@ export function Module06DealerPricing({ dealer, products, onRefreshProducts }: M
 
                     <td className="px-4 py-3.5">
                       {discountPct > 0 ? (
-                        <Badge className="bg-emerald-600 font-bold text-[10px]">
+                        <Badge className="bg-neutral-900 dark:bg-neutral-100 font-bold text-[10px]">
                           {discountPct}% OFF
                         </Badge>
                       ) : (
@@ -253,7 +253,7 @@ export function Module06DealerPricing({ dealer, products, onRefreshProducts }: M
                         size="sm"
                         disabled={!hasChanged || savingId === p.id}
                         onClick={() => handlePriceUpdate(p)}
-                        className="h-8 px-3 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40"
+                        className="h-8 px-3 text-[11px] font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white disabled:opacity-40"
                       >
                         {savingId === p.id ? 'Saving...' : 'Update Price'}
                       </Button>

@@ -203,7 +203,7 @@ export function CustomerSettingsClient() {
           )}
 
           {success && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border bg-muted/50 p-3.5 text-xs text-foreground">
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
@@ -215,7 +215,7 @@ export function CustomerSettingsClient() {
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted border border-border">
                   <ShieldCheck
-                    className={`h-5 w-5 ${verified ? 'text-emerald-500' : 'text-muted-foreground'}`}
+                    className={`h-5 w-5 ${verified ? 'text-foreground' : 'text-muted-foreground'}`}
                   />
                 </div>
                 <div>
@@ -226,7 +226,7 @@ export function CustomerSettingsClient() {
                 </div>
               </div>
               {verified ? (
-                <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                <span className="rounded-full bg-muted border border-border px-3 py-1 text-[11px] font-semibold text-foreground">
                   Verified
                 </span>
               ) : (
@@ -426,7 +426,7 @@ export function CustomerSettingsClient() {
           <button
             type="button"
             onClick={handleCustomerLogout}
-            className="w-full h-11 rounded-2xl border border-rose-500/30 bg-rose-500/5 hover:bg-rose-500/10 text-xs font-bold text-rose-600 dark:text-rose-400 flex items-center justify-center gap-2 transition-colors"
+            className="w-full h-11 rounded-2xl border border-border bg-background hover:bg-muted text-xs font-bold text-foreground flex items-center justify-center gap-2 transition-colors"
           >
             <LogOut className="h-4 w-4" />
             <span>Logout from Customer App</span>

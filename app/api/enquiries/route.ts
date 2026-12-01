@@ -100,14 +100,17 @@ export async function POST(request: Request) {
     if (!dealerId) {
       return NextResponse.json({ error: 'Target dealer_id is required.' }, { status: 400 });
     }
+    if (!auth.customer && !auth.admin) {
+      return unauthorizedResponse('Please sign in as a Customer before sending an enquiry.', 401);
+    }
     if (!customerName && channel === 'form') {
       return NextResponse.json({ error: 'Your name is required to send an enquiry.' }, { status: 400 });
     }
     if (channel === 'form' && customerPhone.replace(/\D/g, '').length < 10) {
       return NextResponse.json({ error: 'Please provide a valid 10-digit phone number.' }, { status: 400 });
     }
-    if (channel === 'form' && rawMessage.length < 3) {
-      return NextResponse.json({ error: 'Please include your enquiry message.' }, { status: 400 });
+    if (channel === 'form' && rawMessage.length < 5) {
+      return NextResponse.json({ error: 'Please enter an enquiry message (at least 5 characters).' }, { status: 400 });
     }
 
     const nowIso = new Date().toISOString();

@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/lib/providers';
 import { useAuth } from '@/lib/auth';
+import { buildCustomerLoginUrl, savePendingCustomerAction } from '@/lib/pending-action';
 import { formatINR, getEffectivePrice, getDiscountPercent } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/lib/types';
@@ -59,8 +60,13 @@ export function ProductCard({ product, distanceKm }: { product: Product; distanc
     e.preventDefault();
     e.stopPropagation();
     if (!customerAuthenticated) {
-      toast.error('Please login to add items to your cart');
-      router.push(`/customer/login?redirect=/product/${product.id}`);
+      savePendingCustomerAction({
+        type: 'cart',
+        productId: product.id,
+        quantity: 1,
+        redirect: `/product/${product.id}`,
+      });
+      router.push(buildCustomerLoginUrl(`/product/${product.id}`));
       return;
     }
     if (product.stock_status === 'out_of_stock' || (typeof product.stock_qty === 'number' && product.stock_qty <= 0)) {
@@ -71,6 +77,36 @@ export function ProductCard({ product, distanceKm }: { product: Product; distanc
     if (added) {
       toast.success(`${product.name.slice(0, 24)}... added to Cart!`);
     }
+  };
+
+  const handleToggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!customerAuthenticated) {
+      savePendingCustomerAction({
+        type: 'wishlist',
+        productId: product.id,
+        redirect: `/product/${product.id}`,
+      });
+      router.push(buildCustomerLoginUrl(`/product/${product.id}`));
+      return;
+    }
+    toggleWishlist(product.id);
+  };
+
+  const handleToggleCompare = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!customerAuthenticated) {
+      savePendingCustomerAction({
+        type: 'compare',
+        productId: product.id,
+        redirect: `/product/${product.id}`,
+      });
+      router.push(buildCustomerLoginUrl(`/product/${product.id}`));
+      return;
+    }
+    toggleCompare(product.id);
   };
 
   const stockLabel = t(stock.labelKey) || stock.defaultLabel;
@@ -102,11 +138,7 @@ export function ProductCard({ product, distanceKm }: { product: Product; distanc
 
         {/* Wishlist Button */}
         <button
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            toggleWishlist(product.id);
-          }}
+          onClick={handleToggleWishlist}
           className={cn(
             'absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-md transition-all active:scale-90 shadow-sm',
             inWishlist
@@ -154,8 +186,8 @@ export function ProductCard({ product, distanceKm }: { product: Product; distanc
             )}
           </div>
           {Number(product.rating_count || 0) > 0 && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400 shrink-0">
-              <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" />
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-bold text-foreground shrink-0">
+              <Star className="h-2.5 w-2.5 fill-foreground text-foreground" />
               {Number(product.rating || 0).toFixed(1)} ({product.rating_count})
             </span>
           )}
@@ -213,10 +245,7 @@ export function ProductCard({ product, distanceKm }: { product: Product; distanc
                 ? 'bg-primary text-primary-foreground border-primary'
                 : 'text-foreground hover:bg-muted'
             )}
-            onClick={(e) => {
-              e.preventDefault();
-              toggleCompare(product.id);
-            }}
+            onClick={handleToggleCompare}
             title={inCompare ? 'Remove from comparison' : 'Compare product'}
           >
             <Scale className="h-3.5 w-3.5" />

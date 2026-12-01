@@ -101,8 +101,8 @@ export function SendEnquiryDialog({
       setError('Please enter your full name.');
       return;
     }
-    if (digitsOnly.length < 7) {
-      setError('Please enter a valid contact phone number.');
+    if (digitsOnly.length < 10) {
+      setError('Please enter a valid 10-digit contact phone number.');
       return;
     }
     if (cleanMessage.length < 5) {
@@ -141,14 +141,14 @@ export function SendEnquiryDialog({
       <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg rounded-2xl p-4 sm:p-6 max-h-[90dvh] overflow-y-auto">
         {submittedEnquiry ? (
           <div className="space-y-4 py-2 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-muted text-foreground">
               <CheckCircle2 className="h-8 w-8" />
             </div>
             <div className="space-y-1">
               <h3 className="text-lg font-black text-foreground">Enquiry Sent Successfully!</h3>
               <p className="text-xs text-muted-foreground">
                 Your enquiry has been delivered to{' '}
-                <span className="font-bold text-foreground">{dealer.shop_name}</span> and recorded in the shared database.
+                <span className="font-bold text-foreground">{dealer.shop_name}</span> and saved to your account.
               </p>
             </div>
 
@@ -159,7 +159,7 @@ export function SendEnquiryDialog({
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Status</span>
-                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[10px] capitalize">
+                <Badge variant="outline" className="bg-muted text-foreground border-border text-[10px] capitalize">
                   {submittedEnquiry.status || 'pending'}
                 </Badge>
               </div>

@@ -94,7 +94,7 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <Boxes className="h-7 w-7 text-emerald-600" /> Inventory Management
+            <Boxes className="h-7 w-7 text-foreground" /> Inventory Management
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Fast stock replenishment, warehouse count auditing & total retail inventory evaluation
@@ -106,7 +106,7 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
       {feedback && (
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${feedback.type === 'success'
-            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            ? 'border-border bg-muted text-foreground'
             : 'border-destructive/30 bg-destructive/10 text-destructive'
             }`}
         >
@@ -119,7 +119,7 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            Total Units <Package className="h-4 w-4 text-emerald-600" />
+            Total Units <Package className="h-4 w-4 text-foreground" />
           </span>
           <div className="text-2xl font-bold text-foreground mt-2">
             {inventorySummary.totalUnits}
@@ -129,9 +129,9 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
 
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            In Stock Items <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+            In Stock Items <CheckCircle2 className="h-4 w-4 text-foreground" />
           </span>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">
+          <div className="text-2xl font-bold text-foreground mt-2">
             {inventorySummary.inStock}
           </div>
           <span className="text-[10px] text-muted-foreground">Ready for customer collection</span>
@@ -139,9 +139,9 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
 
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            Low Stock Alerts <AlertTriangle className="h-4 w-4 text-amber-500" />
+            Low Stock Alerts <AlertTriangle className="h-4 w-4 text-foreground" />
           </span>
-          <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-2">
+          <div className="text-2xl font-bold text-foreground mt-2">
             {inventorySummary.lowStock}
           </div>
           <span className="text-[10px] text-muted-foreground">5 or fewer remaining</span>
@@ -149,7 +149,7 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
 
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            Inventory Valuation <DollarSign className="h-4 w-4 text-emerald-600" />
+            Inventory Valuation <DollarSign className="h-4 w-4 text-foreground" />
           </span>
           <div className="text-2xl font-bold text-foreground mt-2 truncate">
             {formatINR(inventorySummary.totalRetailValue)}
@@ -197,7 +197,7 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
                   size="sm"
                   disabled={!hasChanged || savingId === p.id}
                   onClick={() => handleInlineStockSave(p)}
-                  className="h-9 px-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="h-9 px-3 text-xs font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                 >
                   {savingId === p.id ? 'Saving...' : 'Save Stock'}
                 </Button>
@@ -281,7 +281,7 @@ export function Module05DealerInventory({ dealer, products, onRefreshProducts }:
                         size="sm"
                         disabled={!hasChanged || savingId === p.id}
                         onClick={() => handleInlineStockSave(p)}
-                        className="h-8 px-3 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40"
+                        className="h-8 px-3 text-[11px] font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white disabled:opacity-40"
                       >
                         {savingId === p.id ? 'Saving...' : 'Save Stock'}
                       </Button>

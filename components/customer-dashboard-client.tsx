@@ -80,11 +80,11 @@ export function CustomerDashboardClient() {
   if (!customer) return null;
 
   const statCards = [
-    { label: 'Saved Products', value: stats.favorites, icon: Heart, color: 'text-[#E6B045]', href: '/wishlist' },
-    { label: 'Favorite Dealers', value: stats.dealers, icon: Store, color: 'text-[#EDC65A]', href: '/profile' },
-    { label: 'Recent Searches', value: stats.searches, icon: Search, color: 'text-[#2C2F3F]', href: '/customer/search-history' },
-    { label: 'Active Enquiries', value: stats.enquiries, icon: MessageSquare, color: 'text-[#E6B045]', href: '/customer/enquiries' },
-    { label: 'My Reviews', value: 'Manage', icon: Star, color: 'text-amber-500', href: '/customer/reviews' },
+    { label: 'Saved Products', value: stats.favorites, icon: Heart, color: 'text-foreground', href: '/wishlist' },
+    { label: 'Favorite Dealers', value: stats.dealers, icon: Store, color: 'text-foreground', href: '/profile' },
+    { label: 'Recent Searches', value: stats.searches, icon: Search, color: 'text-foreground', href: '/customer/search-history' },
+    { label: 'Active Enquiries', value: stats.enquiries, icon: MessageSquare, color: 'text-foreground', href: '/customer/enquiries' },
+    { label: 'My Reviews', value: 'Manage', icon: Star, color: 'text-foreground', href: '/customer/reviews' },
   ];
 
   return (

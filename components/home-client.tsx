@@ -130,7 +130,7 @@ export function HomeClient() {
     try {
       const [cats, dls, prods] = await Promise.all([
         fetchCategories(),
-        fetchApprovedDealers(10),
+        fetchApprovedDealers(50),
         fetchProducts({ limit: 150 }),
       ]);
 
@@ -257,13 +257,24 @@ export function HomeClient() {
 
   const userLat = location.lat ?? 16.9034;
   const userLng = location.lng ?? 82.0175;
+  const activePin = location.pinCode?.trim() || null;
 
   const nearbyDealersList = [...dealers]
-    .map((d) => ({
-      dealer: d,
-      distance: d.map_lat && d.map_lng ? haversineKm(userLat, userLng, d.map_lat, d.map_lng) : 1.2,
-    }))
-    .sort((a, b) => (a.distance ?? 999) - (b.distance ?? 999))
+    .map((d) => {
+      const exactPinMatch = activePin ? d.pin_code === activePin : false;
+      const prefixPinMatch = activePin ? d.pin_code?.slice(0, 3) === activePin.slice(0, 3) : false;
+      return {
+        dealer: d,
+        exactPinMatch,
+        prefixPinMatch,
+        distance: d.map_lat && d.map_lng ? haversineKm(userLat, userLng, d.map_lat, d.map_lng) : 1.2,
+      };
+    })
+    .sort((a, b) => {
+      if (a.exactPinMatch !== b.exactPinMatch) return a.exactPinMatch ? -1 : 1;
+      if (a.prefixPinMatch !== b.prefixPinMatch) return a.prefixPinMatch ? -1 : 1;
+      return (a.distance ?? 999) - (b.distance ?? 999);
+    })
     .slice(0, 4);
 
   // Filter products for the explore catalog section

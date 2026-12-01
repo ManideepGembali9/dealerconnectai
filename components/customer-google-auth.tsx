@@ -297,7 +297,7 @@ export function CustomerGoogleAuthButton({
                           {acc.full_name || acc.email.split('@')[0]}
                         </p>
                         {acc.saved && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 text-[10px] font-semibold text-foreground shrink-0">
                             <CheckCircle2 className="h-2.5 w-2.5" /> Saved
                           </span>
                         )}
@@ -398,7 +398,7 @@ export function CustomerGoogleAuthButton({
           )}
 
           <div className="flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+            <ShieldCheck className="h-3.5 w-3.5 text-foreground shrink-0" />
             <span>
               Customer Portal only — configure GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET for live OAuth.
             </span>

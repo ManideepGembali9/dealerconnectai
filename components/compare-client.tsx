@@ -327,11 +327,11 @@ export function CompareClient() {
                               {products.length > 1 && (
                                 <div>
                                   {diff <= 0 ? (
-                                    <Badge className="text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-600">
+                                    <Badge className="text-[10px] font-bold bg-black text-white dark:bg-white dark:text-black hover:bg-black">
                                       Best Value (Lowest Price)
                                     </Badge>
                                   ) : (
-                                    <span className="inline-block text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                    <span className="inline-block text-[11px] font-semibold text-muted-foreground">
                                       +{formatPrice(diff)} higher
                                     </span>
                                   )}
@@ -357,7 +357,7 @@ export function CompareClient() {
                           <span
                             className={
                               inStock
-                                ? 'inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300'
+                                ? 'inline-flex items-center rounded-full bg-neutral-100 dark:bg-neutral-800 px-2.5 py-0.5 text-xs font-semibold text-foreground'
                                 : 'inline-flex items-center rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-semibold text-destructive'
                             }
                           >

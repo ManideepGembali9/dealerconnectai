@@ -157,7 +157,7 @@ export function Module09DealerReviews({
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-black text-foreground flex items-center gap-2">
-          <Star className="h-5 w-5 text-amber-500 fill-amber-500" />
+          <Star className="h-5 w-5 text-foreground fill-foreground" />
           Customer Reviews &amp; Dealer Replies ({reviews.length})
         </h2>
         <p className="text-xs text-muted-foreground mt-0.5">
@@ -175,7 +175,7 @@ export function Module09DealerReviews({
                 key={i}
                 className={`h-4 w-4 ${
                   i <= Math.round(Number(avgRating))
-                    ? 'fill-amber-400 text-amber-400'
+                    ? 'fill-foreground text-foreground'
                     : 'text-muted-foreground/30'
                 }`}
               />
@@ -195,7 +195,7 @@ export function Module09DealerReviews({
                 <span className="w-10 font-bold text-foreground">{stars}★</span>
                 <div className="flex-1 h-2.5 rounded-full bg-muted overflow-hidden">
                   <div
-                    className="h-full bg-amber-400 rounded-full transition-all"
+                    className="h-full bg-neutral-700 dark:bg-neutral-300 rounded-full transition-all"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
@@ -261,12 +261,12 @@ export function Module09DealerReviews({
                         {product ? product.name : r.product_id ? `Product ${r.product_id}` : 'Showroom Review'}
                       </Badge>
                       {r.is_verified_interaction && (
-                        <Badge className="bg-emerald-500/15 text-emerald-700 text-[10px] gap-1">
+                        <Badge className="bg-muted text-foreground text-[10px] gap-1">
                           <CheckCircle2 className="h-3 w-3" /> Verified Buyer
                         </Badge>
                       )}
                       {r.is_hidden && (
-                        <Badge className="bg-amber-500/15 text-amber-700 text-[10px] gap-1">
+                        <Badge className="bg-muted text-foreground text-[10px] gap-1">
                           <EyeOff className="h-3 w-3" /> Hidden by Admin
                         </Badge>
                       )}
@@ -280,7 +280,7 @@ export function Module09DealerReviews({
                         <Star
                           key={idx}
                           className={`h-3.5 w-3.5 ${
-                            idx < r.rating ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/30'
+                            idx < r.rating ? 'fill-foreground text-foreground' : 'text-muted-foreground/30'
                           }`}
                         />
                       ))}
@@ -322,9 +322,9 @@ export function Module09DealerReviews({
                 )}
 
                 {r.dealer_response && editingReplyId !== r.id ? (
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
+                  <div className="rounded-xl border border-border bg-muted p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                         <MessageSquareReply className="h-3.5 w-3.5" /> Your Public Response
                       </span>
                       <div className="flex items-center gap-1">
@@ -367,7 +367,7 @@ export function Module09DealerReviews({
                           size="sm"
                           disabled={submittingId === r.id}
                           onClick={() => handleSaveReply(r)}
-                          className="h-8 gap-1 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+                          className="h-8 gap-1 text-xs rounded-xl bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                         >
                           <Send className="h-3 w-3" /> {submittingId === r.id ? 'Saving...' : 'Post Reply'}
                         </Button>

@@ -372,7 +372,7 @@ export function Module03DealerProducts({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <Package className="h-7 w-7 text-emerald-600" /> My Products &amp; Inventory ({counts.all})
+            <Package className="h-7 w-7 text-foreground" /> My Products &amp; Inventory ({counts.all})
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Unified catalog selection, custom product submissions, approval tracking, pricing &amp; live stock management
@@ -399,7 +399,7 @@ export function Module03DealerProducts({
               setCatalogMode('catalogue');
               setSubTab('add');
             }}
-            className="h-9 font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+            className="h-9 font-bold gap-1.5 bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white shadow-sm"
           >
             <Plus className="h-4 w-4" /> Add Products from Catalogue
           </Button>
@@ -410,7 +410,7 @@ export function Module03DealerProducts({
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
@@ -432,19 +432,19 @@ export function Module03DealerProducts({
             <Layers className="h-3.5 w-3.5" /> All Products ({counts.all})
           </TabsTrigger>
           <TabsTrigger value="add" className="text-xs font-bold gap-1.5">
-            <Plus className="h-3.5 w-3.5 text-emerald-600" /> Add Product
+            <Plus className="h-3.5 w-3.5 text-foreground" /> Add Product
           </TabsTrigger>
           <TabsTrigger value="pending" className="text-xs font-bold gap-1.5">
-            <Clock className="h-3.5 w-3.5 text-amber-600" /> Pending Approval ({counts.pending})
+            <Clock className="h-3.5 w-3.5 text-foreground" /> Pending Approval ({counts.pending})
           </TabsTrigger>
           <TabsTrigger value="approved" className="text-xs font-bold gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Approved ({counts.approved})
+            <CheckCircle2 className="h-3.5 w-3.5 text-foreground" /> Approved ({counts.approved})
           </TabsTrigger>
           <TabsTrigger value="rejected" className="text-xs font-bold gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5 text-rose-600" /> Rejected ({counts.rejected})
+            <AlertTriangle className="h-3.5 w-3.5 text-foreground" /> Rejected ({counts.rejected})
           </TabsTrigger>
           <TabsTrigger value="low_stock" className="text-xs font-bold gap-1.5">
-            <BellRing className="h-3.5 w-3.5 text-amber-600" /> Out / Low Stock ({counts.lowOrOut})
+            <BellRing className="h-3.5 w-3.5 text-foreground" /> Out / Low Stock ({counts.lowOrOut})
           </TabsTrigger>
         </TabsList>
 
@@ -467,7 +467,7 @@ export function Module03DealerProducts({
               <Card className="p-3.5 border-border/80 bg-muted/20 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-bold text-foreground flex items-center gap-1.5">
-                    <BellRing className="h-3.5 w-3.5 text-amber-600" /> Low-Stock Alert Threshold:
+                    <BellRing className="h-3.5 w-3.5 text-foreground" /> Low-Stock Alert Threshold:
                   </span>
                   <Input
                     type="number"
@@ -498,7 +498,7 @@ export function Module03DealerProducts({
                         size="sm"
                         disabled={savingBulk}
                         onClick={handleSaveBulkStock}
-                        className="h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                        className="h-8 text-xs font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                       >
                         <Save className="h-3.5 w-3.5 mr-1" /> {savingBulk ? 'Applying...' : 'Save Bulk Stock'}
                       </Button>
@@ -606,7 +606,7 @@ export function Module03DealerProducts({
                           <p className="text-[11px] text-muted-foreground">
                             {p.brand?.name || p.brand_name || 'Brand'} • {p.category?.name || 'Category'}
                           </p>
-                          <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+                          <p className="text-xs font-bold text-foreground mt-1">
                             {formatINR(effective)} • <span className="font-mono text-foreground">{qty} units</span>
                           </p>
                           <div className="flex flex-wrap gap-2 mt-1 text-[10px] text-muted-foreground">
@@ -631,10 +631,10 @@ export function Module03DealerProducts({
                             variant="outline"
                             className={
                               mod === 'approved'
-                                ? 'text-[10px] text-emerald-600 border-emerald-500/40'
+                                ? 'text-[10px] text-foreground border-border'
                                 : mod === 'rejected' || mod === 'flagged'
-                                  ? 'text-[10px] text-rose-600 border-rose-500/40'
-                                  : 'text-[10px] text-amber-600 border-amber-500/40'
+                                  ? 'text-[10px] text-foreground border-border'
+                                  : 'text-[10px] text-foreground border-border'
                             }
                           >
                             {mod === 'flagged' ? 'Info Requested' : mod}
@@ -643,7 +643,7 @@ export function Module03DealerProducts({
                       </div>
 
                       {(mod === 'rejected' || mod === 'flagged') && (
-                        <div className="rounded-lg bg-rose-500/10 border border-rose-500/20 px-2.5 py-2 text-[11px] text-rose-700 dark:text-rose-300">
+                        <div className="rounded-lg bg-muted border border-border px-2.5 py-2 text-[11px] text-foreground">
                           <strong>Admin Note:</strong>{' '}
                           {p.admin_info_request ||
                             p.rejection_reason ||
@@ -780,33 +780,33 @@ export function Module03DealerProducts({
 
                             <td className="px-4 py-3.5">
                               {mod === 'pending' && (
-                                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[10px] gap-1 font-semibold">
+                                <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
                                   <Clock className="h-3 w-3" /> Pending Approval
                                 </Badge>
                               )}
                               {mod === 'approved' && (
-                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] gap-1 font-semibold">
+                                <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
                                   <CheckCircle2 className="h-3 w-3" /> Approved &amp; Live
                                 </Badge>
                               )}
                               {(mod === 'rejected' || mod === 'flagged') && (
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-1">
-                                    <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30 text-[10px] gap-1 font-semibold">
+                                    <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
                                       <AlertTriangle className="h-3 w-3" />{' '}
                                       {mod === 'flagged' ? 'Info Requested' : 'Rejected'}
                                     </Badge>
                                     <Button
                                       size="icon"
                                       variant="ghost"
-                                      className="h-6 w-6 text-rose-600 hover:text-rose-700"
+                                      className="h-6 w-6 text-foreground hover:text-foreground"
                                       onClick={() => setViewingRejection(p)}
                                       title="View Admin reason"
                                     >
                                       <HelpCircle className="h-3.5 w-3.5" />
                                     </Button>
                                   </div>
-                                  <p className="text-[10px] text-rose-600 dark:text-rose-300 line-clamp-1 max-w-[200px]">
+                                  <p className="text-[10px] text-foreground line-clamp-1 max-w-[200px]">
                                     {p.admin_info_request ||
                                       p.rejection_reason ||
                                       p.specifications?.['Rejection Reason'] ||
@@ -817,7 +817,7 @@ export function Module03DealerProducts({
                             </td>
 
                             <td className="px-4 py-3.5">
-                              <div className="font-bold text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm">
+                              <div className="font-bold text-foreground text-xs sm:text-sm">
                                 {formatINR(effective)}
                               </div>
                               {p.discount_price && (
@@ -866,7 +866,7 @@ export function Module03DealerProducts({
                                   <Eye className="h-3 w-3 text-primary" /> {p.view_count ?? 0} views
                                 </span>
                                 <span className="flex items-center gap-1">
-                                  <MessageSquareText className="h-3 w-3 text-emerald-600" />{' '}
+                                  <MessageSquareText className="h-3 w-3 text-foreground" />{' '}
                                   {p.enquiry_count ?? 0} enquiries
                                 </span>
                               </div>
@@ -887,7 +887,7 @@ export function Module03DealerProducts({
                                 <Button
                                   size="sm"
                                   onClick={() => openEditModal(p, true)}
-                                  className="h-8 px-2.5 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white"
+                                  className="h-8 px-2.5 text-[11px] font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                                 >
                                   <RefreshCw className="h-3.5 w-3.5 mr-1" /> Edit &amp; Resubmit
                                 </Button>
@@ -938,7 +938,7 @@ export function Module03DealerProducts({
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                <Edit className="h-5 w-5 text-emerald-600" />
+                <Edit className="h-5 w-5 text-foreground" />
                 {isResubmitting ? 'Edit & Resubmit Product for Approval' : 'Edit Product, Price & Stock'}
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -949,7 +949,7 @@ export function Module03DealerProducts({
             </DialogHeader>
 
             {(editingProduct.rejection_reason || editingProduct.admin_info_request) && (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+              <div className="rounded-xl border border-border bg-muted p-3 text-xs text-foreground">
                 <p className="font-bold">Admin Review Feedback:</p>
                 <p className="mt-0.5">
                   {editingProduct.admin_info_request || editingProduct.rejection_reason}
@@ -1034,7 +1034,7 @@ export function Module03DealerProducts({
                   />
                 </div>
                 <div>
-                  <Label className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                  <Label className="text-xs font-bold text-foreground">
                     Showroom Selling Price (₹)
                   </Label>
                   <Input
@@ -1042,7 +1042,7 @@ export function Module03DealerProducts({
                     value={discountInput}
                     onChange={(e) => setDiscountInput(e.target.value)}
                     placeholder="Special offer price"
-                    className="mt-1 h-9 text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                    className="mt-1 h-9 text-xs font-bold text-foreground"
                     min={0}
                   />
                 </div>
@@ -1137,7 +1137,7 @@ export function Module03DealerProducts({
                     type="checkbox"
                     checked={deliveryInput}
                     onChange={(e) => setDeliveryInput(e.target.checked)}
-                    className="rounded border-border text-emerald-600 h-4 w-4"
+                    className="rounded border-border text-foreground h-4 w-4"
                   />
                   <span>Home Delivery Available</span>
                 </label>
@@ -1146,7 +1146,7 @@ export function Module03DealerProducts({
                     type="checkbox"
                     checked={pickupInput}
                     onChange={(e) => setPickupInput(e.target.checked)}
-                    className="rounded border-border text-emerald-600 h-4 w-4"
+                    className="rounded border-border text-foreground h-4 w-4"
                   />
                   <span>Store Pickup Available</span>
                 </label>
@@ -1166,7 +1166,7 @@ export function Module03DealerProducts({
                 <Button
                   type="submit"
                   disabled={saving}
-                  className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                 >
                   {saving ? (
                     <>
@@ -1217,7 +1217,7 @@ export function Module03DealerProducts({
               </Button>
               <Button
                 type="button"
-                className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
+                className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold"
                 onClick={() => {
                   const target = viewingRejection;
                   setViewingRejection(null);

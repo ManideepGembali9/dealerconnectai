@@ -447,7 +447,7 @@ export function CustomerSavedLocationClient() {
           )}
 
           {success && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border bg-muted/50 p-3.5 text-xs text-foreground">
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
@@ -681,7 +681,7 @@ export function CustomerSavedLocationClient() {
                               {displayTitle}
                             </span>
                             {isDefault && (
-                              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px]">
+                              <Badge className="bg-black text-white dark:bg-white dark:text-black border-transparent text-[10px]">
                                 Default
                               </Badge>
                             )}
@@ -711,7 +711,7 @@ export function CustomerSavedLocationClient() {
                           onClick={() => handleSetDefault(addr.id)}
                           className="h-8 rounded-xl text-xs font-semibold gap-1"
                         >
-                          <Check className="h-3.5 w-3.5 text-emerald-600" /> Set Default
+                          <Check className="h-3.5 w-3.5 text-foreground" /> Set Default
                         </Button>
                       )}
                       <Button

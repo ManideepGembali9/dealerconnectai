@@ -9,6 +9,7 @@ import {
   useCallback,
 } from 'react';
 import type { Dealer, CustomerProfile } from './types';
+import { apiSync } from './api-sync';
 import { getDbDealers, saveDbDealer } from './firebase-db';
 import { supabase } from './supabase';
 
@@ -228,33 +229,6 @@ function loadCustomerRegistry(): CustomerProfile[] {
   return Array.isArray(parsed) ? parsed : [];
 }
 
-async function findExistingCustomerByEmail(email: string): Promise<CustomerProfile | null> {
-  const lowerEmail = email.toLowerCase().trim();
-  const registry = loadCustomerRegistry();
-  const inRegistry = registry.find(
-    (u) => typeof u?.email === 'string' && u.email.toLowerCase().trim() === lowerEmail
-  );
-  if (inRegistry) return inRegistry;
-
-  const active = readStoredCustomer();
-  if (active && active.email?.toLowerCase().trim() === lowerEmail) {
-    return active;
-  }
-
-  try {
-    const { data } = await supabase
-      .from('customers')
-      .select('*')
-      .eq('email', lowerEmail)
-      .maybeSingle();
-    if (data && data.id) {
-      return data as CustomerProfile;
-    }
-  } catch { }
-
-  return null;
-}
-
 async function saveDeduplicatedCustomerRecord(profile: CustomerProfile): Promise<void> {
   const lowerEmail = profile.email.toLowerCase().trim();
   const normalized: CustomerProfile = {
@@ -345,8 +319,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [admin, setAdmin] = useState<AdminSession | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const restoreCustomerSlice = useCallback(() => {
-    setCustomer(readStoredCustomer());
+  const restoreCustomerSlice = useCallback(async () => {
+    const localCust = readStoredCustomer();
+    setCustomer(localCust);
+    try {
+      const { customer: remoteCust } = await apiSync.fetchCurrentCustomer();
+      if (remoteCust) {
+        if ((remoteCust.preferences as any)?.account_status === 'suspended') {
+          localStorage.removeItem(STORAGE_KEYS.customerSession);
+          localStorage.removeItem(STORAGE_KEYS.legacyCustomer);
+          setCustomer(null);
+          notifyCustomerAuthChanged(null);
+          return;
+        }
+        persistCustomerSession(remoteCust);
+        setCustomer(remoteCust);
+        notifyCustomerAuthChanged(remoteCust);
+      }
+    } catch {
+      // keep local snapshot when unauthenticated or offline
+    }
   }, []);
 
   const restoreDealerSlice = useCallback(async () => {
@@ -383,9 +375,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Clear deprecated single-role key that previously caused portal conflicts
       localStorage.removeItem(STORAGE_KEYS.legacyRole);
 
-      restoreCustomerSlice();
       restoreAdminSlice();
-      await restoreDealerSlice();
+      await Promise.all([restoreCustomerSlice(), restoreDealerSlice()]);
     } catch {
       // ignore storage access issues
     } finally {
@@ -467,99 +458,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { error: null };
         }
 
-        // 3. CUSTOMER PORTAL LOGIN (isolated to customer state + dc_customer_session)
+        // 3. CUSTOMER PORTAL LOGIN (server-verified & isolated to customer state)
         if (requestedRole === 'customer') {
-          const matchedExisting = await findExistingCustomerByEmail(lowerEmail);
-          if (matchedExisting) {
-            if ((matchedExisting.preferences as any)?.account_status === 'suspended') {
-              return { error: 'Your customer account has been suspended. Please contact support.' };
-            }
-            const savedPw = localStorage.getItem(`dc-customer-pw-${lowerEmail}`);
-            if (
-              savedPw &&
-              password !== savedPw &&
-              password !== 'customer123'
-            ) {
-              return { error: 'Invalid customer password.' };
-            }
-            await saveDeduplicatedCustomerRecord(matchedExisting);
-            persistCustomerSession(matchedExisting);
-            setCustomer(matchedExisting);
-            notifyCustomerAuthChanged(matchedExisting);
-            await syncServerSessionCookie('customer', {
-              email: lowerEmail,
-              sub: matchedExisting.id,
-            });
-            return { error: null };
-          }
-
-          // Verified demo customer account
-          if (
-            lowerEmail === 'customer@demo.in' ||
-            lowerEmail === 'customer@dealerconnect.ai'
-          ) {
-            const demoProfile: CustomerProfile = {
-              id: 'demo-customer-1',
-              full_name: 'Aditya Varma',
-              email: lowerEmail,
-              phone: '+91 98765 43210',
-              pin_code: '532440',
-              preferred_city: 'Amalapuram',
-              preferred_location: { address: 'Clock Tower Road, Amalapuram' },
-              avatar_url:
-                'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120',
-              preferences: {
-                verified: true,
-                notifications: true,
-                in_stock_alerts: true,
-                share_location: true,
-                personalized_ai: true,
-                show_contact: true,
-              },
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            };
-            await saveDeduplicatedCustomerRecord(demoProfile);
-            persistCustomerSession(demoProfile);
-            setCustomer(demoProfile);
-            notifyCustomerAuthChanged(demoProfile);
-            await syncServerSessionCookie('customer', {
-              email: lowerEmail,
-              sub: demoProfile.id,
-            });
-            return { error: null };
-          }
-
-          // Standard customer profile creation fallback
-          const autoProfile: CustomerProfile = {
-            id: `cust-${Date.now()}`,
-            full_name: deriveCustomerNameFromEmail(lowerEmail),
-            email: lowerEmail,
-            phone: '',
-            pin_code: '532440',
-            preferred_city: 'Amalapuram',
-            preferred_location: {},
-            avatar_url: null,
-            preferences: {
-              verified: false,
-              notifications: true,
-              in_stock_alerts: true,
-              share_location: true,
-              personalized_ai: true,
-              show_contact: true,
-            },
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-          localStorage.setItem(`dc-customer-pw-${lowerEmail}`, password);
-          await saveDeduplicatedCustomerRecord(autoProfile);
-          persistCustomerSession(autoProfile);
-          setCustomer(autoProfile);
-          notifyCustomerAuthChanged(autoProfile);
-          await syncServerSessionCookie('customer', {
-            email: lowerEmail,
-            sub: autoProfile.id,
-          });
+          const { customer: remoteProfile } = await apiSync.customerLogin(lowerEmail, password);
+          await saveDeduplicatedCustomerRecord(remoteProfile);
+          persistCustomerSession(remoteProfile);
+          setCustomer(remoteProfile);
+          notifyCustomerAuthChanged(remoteProfile);
           return { error: null };
         }
 
@@ -581,31 +486,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ): Promise<{ error: string | null }> => {
       try {
         const lowerEmail = email.toLowerCase().trim();
-        const existing = await findExistingCustomerByEmail(lowerEmail);
-        const uid = existing?.id || `cust-${Date.now()}`;
-        const nowIso = new Date().toISOString();
-
-        const newProfile: CustomerProfile = {
-          id: uid,
-          full_name: fullName || existing?.full_name || deriveCustomerNameFromEmail(lowerEmail),
+        const { customer: newProfile } = await apiSync.customerSignup({
           email: lowerEmail,
-          phone: phone || existing?.phone || '',
-          pin_code: pinCode || existing?.pin_code || '532440',
-          preferred_city: existing?.preferred_city || 'Amalapuram',
-          preferred_location: existing?.preferred_location || {},
-          avatar_url: existing?.avatar_url || null,
-          preferences: {
-            verified: false,
-            notifications: true,
-            in_stock_alerts: true,
-            share_location: true,
-            personalized_ai: true,
-            show_contact: true,
-            ...(existing?.preferences || {}),
-          },
-          created_at: existing?.created_at || nowIso,
-          updated_at: nowIso,
-        };
+          password,
+          full_name: fullName.trim(),
+          phone: phone.trim(),
+          pin_code: pinCode.trim(),
+        });
 
         localStorage.setItem(`dc-customer-pw-${lowerEmail}`, password);
         await saveDeduplicatedCustomerRecord(newProfile);
@@ -613,7 +500,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setCustomer(newProfile);
         notifyCustomerAuthChanged(newProfile);
-        await syncServerSessionCookie('customer', { email: lowerEmail, sub: uid });
         return { error: null };
       } catch (e: any) {
         return { error: e?.message ?? 'Sign up failed.' };
@@ -628,7 +514,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const previousEmail = customer.email.toLowerCase().trim();
       const nextEmail = (data.email ?? customer.email).toLowerCase().trim();
 
-      const updated: CustomerProfile = {
+      let updated: CustomerProfile = {
         ...customer,
         ...data,
         email: nextEmail,
@@ -640,6 +526,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : customer.preferences,
         updated_at: new Date().toISOString(),
       };
+
+      try {
+        const srv = await apiSync.updateCustomerProfileApi(data);
+        if (srv?.customer) {
+          updated = srv.customer;
+        }
+      } catch (e: any) {
+        if (e?.message && String(e.message).includes('already registered')) {
+          return { error: e.message };
+        }
+      }
 
       setCustomer(updated);
       persistCustomerSession(updated);
@@ -695,6 +592,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (targetRole === 'customer') {
           if (!customer) return { error: 'Customer is not signed in.' };
+          await apiSync.updateCustomerProfileApi({ new_password: newPassword }).catch(() => {});
           localStorage.setItem(
             `dc-customer-pw-${customer.email.toLowerCase()}`,
             newPassword
@@ -726,100 +624,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { error: 'Please provide a valid Google email address.' };
         }
 
-        const existing = await findExistingCustomerByEmail(lowerEmail);
-        const nowIso = new Date().toISOString();
-        const existingPrefs = (existing?.preferences || {}) as Record<string, unknown>;
-
-        const resolvedName =
-          typeof account?.full_name === 'string' && account.full_name.trim()
-            ? account.full_name.trim()
-            : existing?.full_name || deriveCustomerNameFromEmail(lowerEmail);
-
-        const resolvedAvatar =
-          (typeof account?.avatar_url === 'string' && account.avatar_url.trim()
-            ? account.avatar_url.trim()
-            : null) ||
-          existing?.avatar_url ||
-          buildGoogleAvatarDataUri(resolvedName, lowerEmail);
-
-        const cleanSub =
-          typeof account?.google_sub === 'string' && account.google_sub.trim()
-            ? account.google_sub.trim()
-            : typeof existingPrefs.google_sub === 'string'
-              ? existingPrefs.google_sub
-              : `google-${lowerEmail}`;
-
-        const googleProfile: CustomerProfile = existing
-          ? {
-            ...existing,
-            full_name: resolvedName,
-            email: lowerEmail,
-            avatar_url: resolvedAvatar,
-            preferences: {
-              ...existingPrefs,
-              verified: true,
-              email_verified: true,
-              auth_provider: 'google',
-              google_sub: cleanSub,
-            },
-            updated_at: nowIso,
-          }
-          : {
-            id: `google-cust-${cleanSub.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || Date.now()}`,
-            full_name: resolvedName,
-            email: lowerEmail,
-            phone: '',
-            pin_code: '532440',
-            preferred_city: 'Amalapuram',
-            preferred_location: {},
-            avatar_url: resolvedAvatar,
-            preferences: {
-              verified: true,
-              email_verified: true,
-              auth_provider: 'google',
-              google_sub: cleanSub,
-              notifications: true,
-              in_stock_alerts: true,
-              share_location: true,
-              personalized_ai: true,
-              show_contact: true,
-            },
-            created_at: nowIso,
-            updated_at: nowIso,
-          };
+        const srvRes = await apiSync.customerGoogleAuth({
+          email: lowerEmail,
+          full_name: account?.full_name?.trim(),
+          avatar_url: account?.avatar_url || null,
+          google_sub: account?.google_sub,
+        });
+        const googleProfile = srvRes.customer;
 
         await saveDeduplicatedCustomerRecord(googleProfile);
         persistCustomerSession(googleProfile);
         setCustomer(googleProfile);
         notifyCustomerAuthChanged(googleProfile);
 
-        try {
-          const res = await fetch('/api/auth/google/complete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              email: googleProfile.email,
-              customerId: googleProfile.id,
-              full_name: googleProfile.full_name,
-              avatar_url: googleProfile.avatar_url,
-            }),
-          });
-          if (!res.ok) {
-            await syncServerSessionCookie('customer', {
-              email: googleProfile.email,
-              sub: googleProfile.id,
-            });
-          }
-        } catch {
-          await syncServerSessionCookie('customer', {
-            email: googleProfile.email,
-            sub: googleProfile.id,
-          });
-        }
-
         return {
           error: null,
-          isNewCustomer: !existing,
+          isNewCustomer: srvRes.isNewCustomer,
           profile: googleProfile,
         };
       } catch (err: any) {

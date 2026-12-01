@@ -50,20 +50,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 const STATUS_META: Record<DealerEnquiryStatus, { label: string; className: string }> = {
-  new: { label: 'New', className: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300' },
-  open: { label: 'Open', className: 'bg-blue-500/15 text-blue-700 border-blue-500/30 dark:text-blue-300' },
-  in_progress: { label: 'In Progress', className: 'bg-indigo-500/15 text-indigo-700 border-indigo-500/30 dark:text-indigo-300' },
-  waiting_for_dealer: { label: 'Waiting on Dealer', className: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300' },
-  responded: { label: 'Responded', className: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300' },
-  resolved: { label: 'Resolved', className: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300' },
+  new: { label: 'New', className: 'bg-muted text-foreground border-border' },
+  open: { label: 'Open', className: 'bg-muted text-foreground border-border' },
+  in_progress: { label: 'In Progress', className: 'bg-muted text-foreground border-border' },
+  waiting_for_dealer: { label: 'Waiting on Dealer', className: 'bg-muted text-foreground border-border' },
+  responded: { label: 'Responded', className: 'bg-muted text-foreground border-border' },
+  resolved: { label: 'Resolved', className: 'bg-muted text-foreground border-border' },
   closed: { label: 'Closed', className: 'bg-muted text-muted-foreground border-border' },
 };
 
 const PRIORITY_BADGE: Record<DealerEnquiryPriority, string> = {
   low: 'bg-muted text-muted-foreground border-border',
-  medium: 'bg-blue-500/15 text-blue-700 border-blue-500/30 dark:text-blue-300',
-  high: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300',
-  urgent: 'bg-rose-500/15 text-rose-700 border-rose-500/30 dark:text-rose-300',
+  medium: 'bg-muted text-foreground border-border',
+  high: 'bg-muted text-foreground border-border',
+  urgent: 'bg-muted text-foreground border-border',
 };
 
 function formatDurationMinutes(startIso?: string | null, endIso?: string | null): string {
@@ -214,17 +214,17 @@ export function Module15DealerLeads({ dealers }: { dealers: Dealer[] }) {
           <span className="text-[11px] font-semibold text-muted-foreground uppercase">Total Leads</span>
           <p className="text-2xl font-black mt-0.5">{counts.total}</p>
         </Card>
-        <Card className="p-3.5 border-amber-500/30 bg-amber-500/5">
-          <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 uppercase">New / Open</span>
-          <p className="text-2xl font-black text-amber-600 mt-0.5">{counts.openNew}</p>
+        <Card className="p-3.5 border-border bg-muted">
+          <span className="text-[11px] font-semibold text-foreground uppercase">New / Open</span>
+          <p className="text-2xl font-black text-foreground mt-0.5">{counts.openNew}</p>
         </Card>
-        <Card className="p-3.5 border-indigo-500/30 bg-indigo-500/5">
-          <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 uppercase">In Progress</span>
-          <p className="text-2xl font-black text-indigo-600 mt-0.5">{counts.inProgress}</p>
+        <Card className="p-3.5 border-border bg-muted">
+          <span className="text-[11px] font-semibold text-foreground uppercase">In Progress</span>
+          <p className="text-2xl font-black text-foreground mt-0.5">{counts.inProgress}</p>
         </Card>
-        <Card className="p-3.5 border-emerald-500/30 bg-emerald-500/5">
-          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 uppercase">Responded</span>
-          <p className="text-2xl font-black text-emerald-600 mt-0.5">{counts.responded}</p>
+        <Card className="p-3.5 border-border bg-muted">
+          <span className="text-[11px] font-semibold text-foreground uppercase">Responded</span>
+          <p className="text-2xl font-black text-foreground mt-0.5">{counts.responded}</p>
         </Card>
         <Card className="p-3.5 border-border/80 col-span-2 sm:col-span-1">
           <span className="text-[11px] font-semibold text-muted-foreground uppercase">Resolved / Closed</span>
@@ -554,8 +554,8 @@ export function Module15DealerLeads({ dealers }: { dealers: Dealer[] }) {
               </div>
 
               {/* Private Internal Admin Notes (NEVER sent to Dealers) */}
-              <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-1.5">
-                <Label className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+              <div className="p-3 rounded-xl border border-border bg-muted space-y-1.5">
+                <Label className="font-bold text-foreground flex items-center gap-1.5">
                   <Lock className="h-3.5 w-3.5" /> Internal Admin Notes (Private — Hidden from Dealer)
                 </Label>
                 <Textarea
@@ -604,7 +604,7 @@ export function Module15DealerLeads({ dealers }: { dealers: Dealer[] }) {
                   type="button"
                   disabled={saving}
                   onClick={() => handleAdminUpdate({ includeReply: false, overrideStatus: 'resolved' })}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold"
                 >
                   <CheckCircle2 className="h-4 w-4 mr-1" /> Mark Resolved
                 </Button>

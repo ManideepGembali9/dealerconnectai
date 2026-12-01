@@ -4,6 +4,7 @@ import type {
   AppSettings,
   Brand,
   Category,
+  CustomerProfile,
   Dealer,
   DealerApplication,
   DealerSupportEnquiry,
@@ -23,6 +24,34 @@ import {
   INITIAL_DEALERS,
   INITIAL_PRODUCTS,
 } from './seed-data';
+
+export type CustomerAccountRecord = CustomerProfile & {
+  password?: string | null;
+  status: 'active' | 'inactive' | 'suspended';
+};
+
+export type PersistedCartEntry = {
+  productId: string;
+  quantity: number;
+  selectedVariant?: string;
+  product?: Product;
+};
+
+export type CustomerLocationState = {
+  pinCode: string | null;
+  label: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
+export type CustomerActivityState = {
+  wishlist: string[];
+  cart: PersistedCartEntry[];
+  compare: string[];
+  savedDealers: string[];
+  location: CustomerLocationState | null;
+  updatedAt: string;
+};
 
 export type PlatformSupportSettings = {
   supportPhone: string;
@@ -51,6 +80,8 @@ export type RealtimeTopic =
   | 'moderation_logs'
   | 'categories'
   | 'brands'
+  | 'customers'
+  | 'customer_state'
   | 'settings';
 
 export type RealtimeEvent = {
@@ -80,6 +111,8 @@ export type ServerDbState = {
   moderationLogs: ModerationLog[];
   notifications: Notification[];
   pushNotifications: PushNotification[];
+  customers: CustomerAccountRecord[];
+  customerStates: Record<string, CustomerActivityState>;
   platformSettings: PlatformSupportSettings;
   appSettings: AppSettings;
   updatedAt: number;
@@ -326,6 +359,92 @@ function buildInitialDealerEnquiries(): DealerSupportEnquiry[] {
   ];
 }
 
+function buildInitialCustomers(): CustomerAccountRecord[] {
+  const nowIso = new Date().toISOString();
+  return [
+    {
+      id: 'demo-customer-1',
+      full_name: 'Aditya Varma',
+      email: 'customer@demo.in',
+      phone: '+91 98765 43210',
+      pin_code: '532440',
+      preferred_city: 'Amalapuram',
+      preferred_location: { address: 'Clock Tower Road, Amalapuram', city: 'Amalapuram', lat: 16.9034, lng: 82.0175 },
+      avatar_url: null,
+      preferences: {
+        verified: true,
+        notifications: true,
+        in_stock_alerts: true,
+        price_drop_alerts: true,
+        nearby_alerts: true,
+        share_location: true,
+        personalized_ai: true,
+        show_contact: true,
+      },
+      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
+      status: 'active',
+      created_at: new Date(Date.now() - 14 * 86400000).toISOString(),
+      updated_at: nowIso,
+    },
+    {
+      id: 'cust-seed-aditya',
+      full_name: 'Aditya Varma',
+      email: 'aditya.varma@example.com',
+      phone: '+91 98480 12345',
+      pin_code: '533201',
+      preferred_city: 'Amalapuram',
+      preferred_location: { city: 'Amalapuram' },
+      avatar_url: null,
+      preferences: { verified: true, notifications: true, in_stock_alerts: true, price_drop_alerts: true, nearby_alerts: true },
+      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
+      status: 'active',
+      created_at: new Date(Date.now() - 20 * 86400000).toISOString(),
+      updated_at: nowIso,
+    },
+    {
+      id: 'cust-seed-pooja',
+      full_name: 'Pooja Reddy',
+      email: 'pooja.reddy@example.com',
+      phone: '+91 98480 67890',
+      pin_code: '533001',
+      preferred_city: 'Kakinada',
+      preferred_location: { city: 'Kakinada' },
+      avatar_url: null,
+      preferences: { verified: true, notifications: true, in_stock_alerts: true, price_drop_alerts: true, nearby_alerts: true },
+      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
+      status: 'active',
+      created_at: new Date(Date.now() - 25 * 86400000).toISOString(),
+      updated_at: nowIso,
+    },
+    {
+      id: 'cust-e2e-buyer',
+      full_name: 'E2E Buyer',
+      email: 'e2e.buyer@dealerconnect.ai',
+      phone: '+91 98480 99999',
+      pin_code: '532440',
+      preferred_city: 'Amalapuram',
+      preferred_location: { city: 'Amalapuram', lat: 16.9034, lng: 82.0175 },
+      avatar_url: null,
+      preferences: { verified: true, notifications: true, in_stock_alerts: true, price_drop_alerts: true, nearby_alerts: true },
+      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
+      status: 'active',
+      created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+      updated_at: nowIso,
+    },
+  ];
+}
+
+export function toPublicCustomerProfile(record: CustomerAccountRecord): CustomerProfile {
+  const { password: _pw, status, ...rest } = record;
+  return {
+    ...rest,
+    preferences: {
+      ...(rest.preferences || {}),
+      account_status: status || 'active',
+    },
+  };
+}
+
 function createSeedState(): ServerDbState {
   const dealers = INITIAL_DEALERS.map((d) => ({ ...d }));
   const dealerCredentials: Record<string, DealerCredentialRecord> = {};
@@ -352,6 +471,8 @@ function createSeedState(): ServerDbState {
     moderationLogs: [],
     notifications: [],
     pushNotifications: [],
+    customers: buildInitialCustomers(),
+    customerStates: {},
     platformSettings: { ...INITIAL_PLATFORM_SETTINGS },
     appSettings: { ...INITIAL_APP_SETTINGS },
     updatedAt: Date.now(),
@@ -453,6 +574,8 @@ function loadStateFromDiskIfNewer(): void {
         reviewReports: Array.isArray(parsed.reviewReports) ? parsed.reviewReports : [],
         moderationLogs: Array.isArray(parsed.moderationLogs) ? parsed.moderationLogs : [],
         pushNotifications: Array.isArray(parsed.pushNotifications) ? parsed.pushNotifications : [],
+        customers: Array.isArray(parsed.customers) ? parsed.customers : seed.customers,
+        customerStates: parsed.customerStates && typeof parsed.customerStates === 'object' ? parsed.customerStates : {},
       };
       globalStore.__dcServerDbMtime = stat.mtimeMs;
     }

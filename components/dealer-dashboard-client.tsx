@@ -158,7 +158,7 @@ export function DealerDashboardClient() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600/10 text-emerald-600">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-foreground">
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
           <p className="text-sm font-semibold text-foreground">

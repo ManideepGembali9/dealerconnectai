@@ -23,11 +23,13 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 export function CartClient() {
-  const { customer } = useAuth();
+  const router = useRouter();
+  const { customer, customerAuthenticated, loading: authLoading } = useAuth();
   const {
     cart,
     removeFromCart,
@@ -64,6 +66,12 @@ export function CartClient() {
     enabled: cart.length > 0,
     onReconnect: refreshLiveStock,
   });
+
+  useEffect(() => {
+    if (!authLoading && !customerAuthenticated) {
+      router.replace('/customer/login?redirect=/cart');
+    }
+  }, [authLoading, customerAuthenticated, router]);
 
   useEffect(() => {
     refreshLiveStock();
@@ -111,9 +119,9 @@ export function CartClient() {
     }
     const cleanName = buyerName.trim() || customer?.full_name || 'Customer';
     const cleanPhone = buyerPhone.trim() || customer?.phone || '';
-    if (cleanPhone.replace(/\D/g, '').length < 7) {
+    if (cleanPhone.replace(/\D/g, '').length < 10) {
       setCheckoutError(
-        'Please enter a valid contact phone number so local dealers can confirm your order.'
+        'Please enter a valid 10-digit contact phone number so local dealers can confirm your order.'
       );
       return;
     }
@@ -205,10 +213,14 @@ export function CartClient() {
       </header>
 
       {/* Order Confirmation State */}
-      {orderPlaced ? (
+      {authLoading || !customerAuthenticated ? (
+        <div className="mx-auto max-w-7xl px-4 py-20 text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      ) : orderPlaced ? (
         <div className="mx-auto max-w-2xl px-4 py-16 text-center animate-in fade-in text-foreground">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-border bg-muted text-foreground">
-            <CheckCircle2 className="h-10 w-10 text-emerald-600" />
+            <CheckCircle2 className="h-10 w-10 text-foreground" />
           </div>
           <h2 className="text-2xl font-bold tracking-tight text-foreground">
             Order Enquiry Sent Successfully!
@@ -250,10 +262,10 @@ export function CartClient() {
           </div>
         </div>
       ) : cart.length === 0 ? (
-        /* Empty Cart State */
+        /* Empty Cart State — Strict Black & White */
         <div className="mx-auto flex min-h-[calc(100vh-12rem)] max-w-md flex-col items-center justify-center px-6 py-12 text-center animate-in fade-in">
-          <div className="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-[#FF7E5F]/15 to-[#FF3F6C]/15 border border-[#FF3F6C]/20 shadow-sm">
-            <ShoppingCart className="h-14 w-14 text-[#FF3F6C]" strokeWidth={1.75} />
+          <div className="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-card border border-border shadow-xs">
+            <ShoppingCart className="h-14 w-14 text-foreground" strokeWidth={1.75} />
           </div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
             Your Cart is Empty
@@ -264,7 +276,7 @@ export function CartClient() {
           <div className="mt-7 w-full max-w-xs">
             <Link
               href="/search"
-              className="flex w-full items-center justify-center rounded-full bg-gradient-to-r from-[#FF7E5F] to-[#FF3F6C] px-8 py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-500/20 hover:opacity-95 transition-all active:scale-[0.98]"
+              className="flex w-full items-center justify-center rounded-full bg-black dark:bg-white px-8 py-3.5 text-sm font-bold text-white dark:text-black shadow-xs hover:opacity-90 transition-all active:scale-[0.98]"
             >
               Shop Now
             </Link>
@@ -359,14 +371,14 @@ export function CartClient() {
                             ) : p.stock_status === 'limited' ? (
                               <Badge
                                 variant="secondary"
-                                className="bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px]"
+                                className="bg-muted text-foreground border border-border text-[10px]"
                               >
                                 Only {maxStock} left
                               </Badge>
                             ) : (
                               <Badge
                                 variant="secondary"
-                                className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]"
+                                className="bg-primary text-primary-foreground text-[10px]"
                               >
                                 In Stock
                               </Badge>
@@ -437,7 +449,7 @@ export function CartClient() {
                     <span className="font-medium text-foreground">{formatINR(cartTotal)}</span>
                   </div>
                   {discountApplied && (
-                    <div className="flex justify-between font-bold text-emerald-600 dark:text-emerald-400">
+                    <div className="flex justify-between font-bold text-foreground">
                       <span>Promo Discount (10%)</span>
                       <span>-{formatINR(discountAmount)}</span>
                     </div>

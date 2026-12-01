@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { SiteHeader } from '@/components/site-header';
 import { MobileBottomNav } from '@/components/mobile-bottom-nav';
-import { TourGuide } from '@/components/tour-guide';
+import { PendingActionExecutor } from '@/components/pending-action-executor';
 
 export function ClientShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/';
@@ -27,14 +27,14 @@ export function ClientShell({ children }: { children: React.ReactNode }) {
     <>
       <div className="relative flex min-h-screen flex-col w-full overflow-x-clip">
         {isHomePage && <SiteHeader />}
-        {/* Always give bottom-nav padding so content is not hidden behind nav */}
+        {/* Always give bottom-nav padding so content is not hidden behind fixed bottom navigation */}
         <main className="flex-1 w-full pb-24 md:pb-10">
           {children}
         </main>
       </div>
-      {/* Show bottom nav on ALL customer pages including auth pages */}
+      {/* Always display 5-item bottom navigation across all Customer App pages including auth screens */}
       <MobileBottomNav />
-      {isHomePage && <TourGuide />}
+      <PendingActionExecutor />
     </>
   );
 }

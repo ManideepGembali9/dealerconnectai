@@ -36,39 +36,39 @@ import { toast } from 'sonner';
 const THEMES: { id: ThemePreset; name: string; tag: string; colors: string[] }[] = [
   {
     id: 'black-white',
-    name: 'Black & White Monochrome',
-    tag: 'Minimalist High Contrast (Default)',
-    colors: ['#171717', '#27272a', '#71717a', '#f4f4f5'],
+    name: 'Pure Black & White',
+    tag: 'High Contrast Monochrome (Default)',
+    colors: ['#000000', '#27272a', '#71717a', '#ffffff'],
   },
   {
     id: 'emerald',
-    name: 'Emerald Commerce',
-    tag: 'Fresh Local Market Green',
-    colors: ['#059669', '#10b981', '#ecfdf5', '#d1fae5'],
+    name: 'Charcoal & Ivory',
+    tag: 'Monochrome Neutral Grey',
+    colors: ['#171717', '#404040', '#d4d4d8', '#fafafa'],
   },
   {
     id: 'ocean',
-    name: 'Ocean Sapphire',
-    tag: 'Crisp Trustworthy Blue',
-    colors: ['#0284c7', '#0ea5e9', '#f0f9ff', '#e0f2fe'],
+    name: 'Obsidian & Silver',
+    tag: 'Monochrome Crisp Contrasts',
+    colors: ['#09090b', '#3f3f46', '#a1a1aa', '#f4f4f5'],
   },
   {
     id: 'royal-purple',
-    name: 'Royal Violet',
-    tag: 'Modern Tech & Luxury',
-    colors: ['#7c3aed', '#8b5cf6', '#f5f3ff', '#ede9fe'],
+    name: 'Graphite & Pearl',
+    tag: 'Monochrome Executive Scale',
+    colors: ['#18181b', '#52525b', '#e4e4e7', '#ffffff'],
   },
   {
     id: 'sunset',
-    name: 'Sunset Amber',
-    tag: 'Warm Retail Energy',
-    colors: ['#ea580c', '#f97316', '#fff7ed', '#ffedd5'],
+    name: 'Ink & Alabaster',
+    tag: 'Monochrome Clean Print',
+    colors: ['#111111', '#555555', '#cccccc', '#fafafa'],
   },
   {
     id: 'gold-navy',
-    name: 'Executive Gold & Navy',
-    tag: 'Premium Dark Header',
-    colors: ['#d4a017', '#0f172a', '#1e293b', '#fef3c7'],
+    name: 'Carbon & Ash',
+    tag: 'Monochrome Studio Balance',
+    colors: ['#000000', '#262626', '#737373', '#f5f5f5'],
   },
 ];
 
@@ -179,10 +179,10 @@ export function AdminAppControlTab() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-border/40">
           <div>
             <h3 className="text-base font-bold flex items-center gap-2">
-              <Palette className="h-5 w-5 text-primary" /> Application Colour Theme Presets
+              <Palette className="h-5 w-5 text-primary" /> Application Monochrome Theme Presets
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Select a preset palette or fine-tune individual custom colors below. Changes propagate in real time.
+              Select a black, white &amp; neutral grey palette. Changes propagate in real time across portals.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -246,7 +246,7 @@ export function AdminAppControlTab() {
         <div className="mt-6 pt-5 border-t border-border/50 grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 space-y-4">
             <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-primary" /> Custom Brand Color Scheme
+              <Sparkles className="h-3.5 w-3.5 text-primary" /> Monochrome Contrast Tokens
             </h4>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               {[

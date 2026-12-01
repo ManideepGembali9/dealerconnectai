@@ -88,8 +88,8 @@ export default function CustomerGoogleCallbackPage() {
 
         {status === 'success' && (
           <>
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10">
-              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-800">
+              <CheckCircle2 className="h-6 w-6 text-foreground" />
             </div>
             <div className="space-y-1">
               <h1 className="text-lg font-bold text-foreground">Welcome back!</h1>

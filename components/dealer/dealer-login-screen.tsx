@@ -309,11 +309,11 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
   };
 
   return (
-    <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-x-hidden overscroll-none bg-gradient-to-br from-background via-emerald-950/5 to-muted/30 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
+    <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-x-hidden overscroll-none bg-gradient-to-br from-background via-muted/20 to-muted/30 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
       <div className="relative my-auto w-full max-w-md space-y-3 sm:space-y-4 shrink-0">
         {/* Brand header */}
         <div className="text-center space-y-1">
-          <div className="mx-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
+          <div className="mx-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-black text-white dark:bg-white dark:text-black shadow-lg">
             <Store className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
           <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
@@ -330,7 +330,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
         <Card className="border border-border/80 shadow-xl backdrop-blur rounded-3xl p-4 sm:p-6 space-y-4">
           <div>
             <h2 className="text-base sm:text-lg font-black text-foreground flex items-center gap-2">
-              <Lock className="h-4 w-4 text-emerald-600" /> Authorized Dealer Sign In
+              <Lock className="h-4 w-4 text-foreground" /> Authorized Dealer Sign In
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
               Enter your showroom credentials to access inventory, leads & orders
@@ -373,7 +373,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                 <button
                   type="button"
                   onClick={openForgotModal}
-                  className="text-xs font-bold text-emerald-600 hover:underline dark:text-emerald-400 inline-flex items-center gap-1"
+                  className="text-xs font-bold text-foreground hover:underline inline-flex items-center gap-1"
                 >
                   <KeyRound className="h-3 w-3" /> Forgot Password?
                 </button>
@@ -403,7 +403,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
             <Button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 sm:h-12 font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm shadow-md transition-all mt-1"
+              className="w-full h-11 sm:h-12 font-bold bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 rounded-xl text-xs sm:text-sm shadow-md transition-all mt-1"
             >
               {submitting ? 'Authenticating Dealer...' : 'Enter Dealer Console →'}
             </Button>
@@ -413,7 +413,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
           {demoDealers.length > 0 && (
             <div className="pt-2 border-t border-border/50">
               <p className="text-[11px] font-bold text-muted-foreground mb-1.5 flex items-center gap-1.5">
-                <Sparkles className="h-3 w-3 text-emerald-600" /> Quick Sign In (Demo Showrooms)
+                <Sparkles className="h-3 w-3 text-foreground" /> Quick Sign In (Demo Showrooms)
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {demoDealers.map((d) => (
@@ -424,7 +424,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                     className="flex-1 min-w-[140px] flex items-center justify-between px-2.5 py-1.5 rounded-xl border border-border/60 bg-muted/30 hover:bg-muted text-left text-[11px] transition-colors"
                   >
                     <span className="font-bold text-foreground truncate pr-1">{d.shop_name}</span>
-                    <span className="text-[10px] font-semibold text-emerald-600 shrink-0">Sign In →</span>
+                    <span className="text-[10px] font-semibold text-foreground shrink-0">Sign In →</span>
                   </button>
                 ))}
               </div>
@@ -440,7 +440,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
               type="button"
               variant="outline"
               onClick={() => setRegModalOpen(true)}
-              className="w-full h-10 border-dashed border-emerald-600/40 hover:border-emerald-600 hover:bg-emerald-600/5 text-emerald-600 dark:text-emerald-400 font-bold text-xs rounded-xl gap-2 transition-all"
+              className="w-full h-10 border-dashed border-foreground/40 hover:border-foreground hover:bg-muted text-foreground font-bold text-xs rounded-xl gap-2 transition-all"
             >
               <Store className="h-4 w-4" /> Register New Dealership →
             </Button>
@@ -480,7 +480,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
             <div className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
-                  <KeyRound className="h-5 w-5 text-emerald-600" /> Reset Dealer Password
+                  <KeyRound className="h-5 w-5 text-foreground" /> Reset Dealer Password
                 </DialogTitle>
                 <DialogDescription className="text-xs">
                   Enter your registered showroom email or mobile number to receive a secure 6-digit OTP code.
@@ -519,11 +519,11 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                       onClick={() => setForgotChannel('email')}
                       className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
                         forgotChannel === 'email'
-                          ? 'border-emerald-600 bg-emerald-500/10 text-foreground ring-2 ring-emerald-500/20'
+                          ? 'border-foreground bg-muted text-foreground ring-2 ring-foreground/20'
                           : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
                       }`}
                     >
-                      <Mail className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'email' ? 'text-emerald-600' : ''}`} />
+                      <Mail className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'email' ? 'text-foreground' : ''}`} />
                       <div>
                         <p className="text-xs font-bold">Email OTP</p>
                         <p className="text-[10px] text-muted-foreground">Via Nodemailer</p>
@@ -535,11 +535,11 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                       onClick={() => setForgotChannel('sms')}
                       className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
                         forgotChannel === 'sms'
-                          ? 'border-emerald-600 bg-emerald-500/10 text-foreground ring-2 ring-emerald-500/20'
+                          ? 'border-foreground bg-muted text-foreground ring-2 ring-foreground/20'
                           : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
                       }`}
                     >
-                      <Smartphone className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'sms' ? 'text-emerald-600' : ''}`} />
+                      <Smartphone className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'sms' ? 'text-foreground' : ''}`} />
                       <div>
                         <p className="text-xs font-bold">SMS OTP</p>
                         <p className="text-[10px] text-muted-foreground">Via Twilio Verify</p>
@@ -557,7 +557,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   type="button"
                   onClick={() => handleSendOtp()}
                   disabled={otpSending}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
+                  className="bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
                 >
                   {otpSending ? (
                     <>
@@ -578,7 +578,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
-                  <ShieldCheck className="h-5 w-5 text-emerald-600" /> Enter 6-Digit Code
+                  <ShieldCheck className="h-5 w-5 text-foreground" /> Enter 6-Digit Code
                 </DialogTitle>
                 <DialogDescription className="text-xs">
                   Enter the verification code sent to <strong className="text-foreground">{maskedDest}</strong>.
@@ -602,7 +602,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="------"
-                  className="h-14 text-center font-mono text-2xl font-black tracking-[0.5em] rounded-2xl border-emerald-500/40 focus:border-emerald-600 focus:ring-emerald-500/20"
+                  className="h-14 text-center font-mono text-2xl font-black tracking-[0.5em] rounded-2xl border-border focus:border-foreground focus:ring-foreground/20"
                   autoFocus
                   required
                 />
@@ -612,7 +612,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
 
                 {/* Instant Verification Helper Pill */}
                 {testOtpHint && (
-                  <div className="inline-flex items-center gap-1.5 py-1 px-3 rounded-full bg-emerald-500/10 text-emerald-600 text-[11px] font-semibold border border-emerald-500/20">
+                  <div className="inline-flex items-center gap-1.5 py-1 px-3 rounded-full bg-muted text-foreground text-[11px] font-semibold border border-border">
                     <Sparkles className="h-3 w-3" /> Quick Code: <span className="font-mono font-bold">{testOtpHint}</span> (or 123456)
                   </div>
                 )}
@@ -636,7 +636,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                     type="button"
                     onClick={() => handleSendOtp()}
                     disabled={otpSending}
-                    className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                    className="text-xs font-bold text-foreground hover:underline inline-flex items-center gap-1"
                   >
                     <RefreshCw className="h-3 w-3" /> Resend Code Now
                   </button>
@@ -650,7 +650,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                 <Button
                   type="submit"
                   disabled={otpVerifying || otpCode.length < 6}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
+                  className="bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
                 >
                   {otpVerifying ? (
                     <>
@@ -671,7 +671,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
             <form onSubmit={handleResetPassword} className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
-                  <Lock className="h-5 w-5 text-emerald-600" /> Create New Password
+                  <Lock className="h-5 w-5 text-foreground" /> Create New Password
                 </DialogTitle>
                 <DialogDescription className="text-xs">
                   Verification approved! Please enter a new password for your showroom account.
@@ -692,7 +692,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                     <button
                       type="button"
                       onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="text-[11px] font-semibold text-emerald-600 hover:underline"
+                      className="text-[11px] font-semibold text-foreground hover:underline"
                     >
                       {showNewPassword ? 'Hide' : 'Show'}
                     </button>
@@ -734,7 +734,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                 <Button
                   type="submit"
                   disabled={resettingPassword}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs sm:text-sm h-11 px-5"
+                  className="bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm h-11 px-5"
                 >
                   {resettingPassword ? 'Updating Password...' : 'Save Password & Sign In →'}
                 </Button>
@@ -745,7 +745,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
           {/* STEP 4: SUCCESS CONFIRMATION */}
           {forgotStep === 'success' && (
             <div className="py-5 text-center space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 shadow-md">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-foreground shadow-md">
                 <CheckCircle2 className="h-8 w-8" />
               </div>
               <h3 className="text-base sm:text-lg font-black text-foreground">
@@ -760,7 +760,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   onClick={() => {
                     setForgotOpen(false);
                   }}
-                  className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs sm:text-sm"
+                  className="w-full h-11 bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm"
                 >
                   Back to Sign In & Enter Console →
                 </Button>

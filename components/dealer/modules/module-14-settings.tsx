@@ -78,7 +78,7 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <Settings className="h-7 w-7 text-emerald-600" /> Account Settings & Security
+            <Settings className="h-7 w-7 text-foreground" /> Account Settings & Security
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Manage your dealer login credentials, merchant verification status & session
@@ -101,9 +101,9 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
         <Card className="p-6 border-border/80 shadow-sm space-y-4">
           <div className="pb-3 border-b border-border/60 flex items-center justify-between">
             <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" /> Merchant Verification Status
+              <ShieldCheck className="h-4 w-4 text-foreground" /> Merchant Verification Status
             </h3>
-            <Badge variant="default" className="bg-emerald-600 text-white capitalize text-[10px]">
+            <Badge variant="default" className="bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black capitalize text-[10px]">
               {dealer.status} Dealer
             </Badge>
           </div>
@@ -142,7 +142,7 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
         <Card className="p-6 border-border/80 shadow-sm space-y-4">
           <div className="pb-3 border-b border-border/60">
             <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-              <KeyRound className="h-4 w-4 text-emerald-600" /> Change Dealer Password
+              <KeyRound className="h-4 w-4 text-foreground" /> Change Dealer Password
             </h3>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               Update password used for signing in to the merchant console
@@ -153,7 +153,7 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
             {feedback && (
               <div
                 className={`rounded-lg border px-3 py-2 text-xs font-semibold ${feedback.type === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  ? 'border-border bg-muted text-foreground'
                   : 'border-destructive/30 bg-destructive/10 text-destructive'
                   }`}
               >
@@ -163,7 +163,7 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
             {feedback && (
               <div
                 className={`rounded-lg border px-3 py-2 text-xs font-semibold ${feedback.type === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  ? 'border-border bg-muted text-foreground'
                   : 'border-destructive/30 bg-destructive/10 text-destructive'
                   }`}
               >
@@ -209,7 +209,7 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
             <Button
               type="submit"
               disabled={saving}
-              className="w-full h-9 font-bold mt-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="w-full h-9 font-bold mt-2 bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
             >
               {saving ? 'Updating Password...' : 'Save New Password'}
             </Button>

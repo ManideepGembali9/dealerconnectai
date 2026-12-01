@@ -42,10 +42,10 @@ type Module08Props = {
 };
 
 const STATUS_BADGE: Record<EnquiryStatus, { label: string; className: string }> = {
-  pending: { label: 'Pending', className: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300' },
-  viewed: { label: 'Viewed', className: 'bg-blue-500/15 text-blue-700 border-blue-500/30 dark:text-blue-300' },
-  responded: { label: 'Responded', className: 'bg-indigo-500/15 text-indigo-700 border-indigo-500/30 dark:text-indigo-300' },
-  resolved: { label: 'Resolved', className: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300' },
+  pending: { label: 'Pending', className: 'bg-muted text-foreground border-border' },
+  viewed: { label: 'Viewed', className: 'bg-muted text-foreground border-border' },
+  responded: { label: 'Responded', className: 'bg-muted text-foreground border-border' },
+  resolved: { label: 'Resolved', className: 'bg-muted text-foreground border-border' },
   closed: { label: 'Closed', className: 'bg-muted text-muted-foreground border-border' },
 };
 
@@ -179,7 +179,7 @@ export function Module08DealerEnquiries({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <MessageSquareText className="h-7 w-7 text-emerald-600" /> Customer Enquiries & Leads
+            <MessageSquareText className="h-7 w-7 text-foreground" /> Customer Enquiries & Leads
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Private enquiries sent directly to {dealer.shop_name}. Reply in-app to notify buyers in real time.
@@ -195,7 +195,7 @@ export function Module08DealerEnquiries({
       {feedback && (
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${feedback.type === 'success'
-            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            ? 'border-border bg-muted text-foreground'
             : 'border-destructive/30 bg-destructive/10 text-destructive'
             }`}
         >
@@ -246,7 +246,7 @@ export function Module08DealerEnquiries({
             return (
               <Card
                 key={e.id}
-                className="p-5 border-border/80 flex flex-col justify-between shadow-sm transition-all hover:border-emerald-500/50"
+                className="p-5 border-border/80 flex flex-col justify-between shadow-sm transition-all hover:border-border"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -275,7 +275,7 @@ export function Module08DealerEnquiries({
 
                   {productTitle && (
                     <div className="mt-3 p-2.5 rounded-lg bg-muted/40 border border-border/50 text-xs flex items-center gap-2">
-                      <Package className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <Package className="h-4 w-4 text-foreground shrink-0" />
                       <div className="truncate">
                         <span className="font-semibold text-foreground truncate block">
                           {productTitle}
@@ -292,8 +292,8 @@ export function Module08DealerEnquiries({
                   </p>
 
                   {e.dealer_response && (
-                    <div className="mt-2.5 p-2.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-xs">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block mb-0.5">
+                    <div className="mt-2.5 p-2.5 rounded-xl bg-muted border border-border text-xs">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-foreground block mb-0.5">
                         Your Reply {e.responded_at ? `• ${timeAgo(e.responded_at)}` : ''}
                       </span>
                       <p className="text-foreground">{e.dealer_response}</p>
@@ -317,13 +317,13 @@ export function Module08DealerEnquiries({
                           onClick={() =>
                             handleOpenWhatsApp(e.customer_phone!, e.customer_name || 'Customer', productTitle)
                           }
-                          className="h-8 px-2.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                          className="h-8 px-2.5 text-xs font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white gap-1"
                         >
                           <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
                         </Button>
                         <Button size="sm" variant="outline" asChild className="h-8 px-2.5 text-xs font-semibold gap-1">
                           <a href={`tel:${e.customer_phone}`}>
-                            <Phone className="h-3.5 w-3.5 text-emerald-600" /> Call
+                            <Phone className="h-3.5 w-3.5 text-foreground" /> Call
                           </a>
                         </Button>
                       </>
@@ -337,7 +337,7 @@ export function Module08DealerEnquiries({
                         variant="outline"
                         disabled={saving}
                         onClick={() => handleUpdateStatus(e, 'resolved')}
-                        className="h-8 px-2 text-xs text-emerald-600 font-semibold"
+                        className="h-8 px-2 text-xs text-foreground font-semibold"
                       >
                         <Check className="h-3.5 w-3.5 mr-1" /> Resolve
                       </Button>
@@ -356,7 +356,7 @@ export function Module08DealerEnquiries({
           <DialogContent className="max-w-lg">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <MessageSquareText className="h-5 w-5 text-emerald-600" /> Respond to Customer Enquiry
+                <MessageSquareText className="h-5 w-5 text-foreground" /> Respond to Customer Enquiry
               </DialogTitle>
               <DialogDescription className="text-xs font-mono">
                 ID: {selectedEnquiry.id} • {timeAgo(selectedEnquiry.created_at)}
@@ -392,7 +392,7 @@ export function Module08DealerEnquiries({
                           key={m.id}
                           className={`rounded-lg p-2 text-xs ${
                             m.sender_role === 'dealer'
-                              ? 'bg-emerald-500/10 border border-emerald-500/20'
+                              ? 'bg-muted border border-border'
                               : 'bg-background border border-border/60'
                           }`}
                         >
@@ -454,7 +454,7 @@ export function Module08DealerEnquiries({
                     <XCircle className="h-3.5 w-3.5" /> Close Lead
                   </Button>
                 )}
-                <Button type="submit" disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5">
+                <Button type="submit" disabled={saving} className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold gap-1.5">
                   <Send className="h-3.5 w-3.5" /> {saving ? 'Sending...' : 'Send Reply to Customer'}
                 </Button>
               </DialogFooter>

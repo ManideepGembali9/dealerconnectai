@@ -55,7 +55,7 @@ export function Module11DealerAnalytics({ dealer, products, enquiries }: Module1
       {/* Header */}
       <div>
         <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-          <BarChart3 className="h-7 w-7 text-emerald-600" /> Shop Analytics & Performance
+          <BarChart3 className="h-7 w-7 text-foreground" /> Shop Analytics & Performance
         </h1>
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
           Actual showroom performance derived from live customer searches, buyer views & incoming leads
@@ -66,7 +66,7 @@ export function Module11DealerAnalytics({ dealer, products, enquiries }: Module1
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            Buyer Views <Eye className="h-4 w-4 text-emerald-600" />
+            Buyer Views <Eye className="h-4 w-4 text-foreground" />
           </span>
           <div className="text-2xl font-bold text-foreground mt-2">
             {formatCompact(analyticsData.totalViews)}
@@ -86,9 +86,9 @@ export function Module11DealerAnalytics({ dealer, products, enquiries }: Module1
 
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            Customer Inquiries <MessageSquare className="h-4 w-4 text-emerald-600" />
+            Customer Inquiries <MessageSquare className="h-4 w-4 text-foreground" />
           </span>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">
+          <div className="text-2xl font-bold text-foreground mt-2">
             {enquiries.length}
           </div>
           <span className="text-[10px] text-muted-foreground">Direct customer leads</span>
@@ -96,7 +96,7 @@ export function Module11DealerAnalytics({ dealer, products, enquiries }: Module1
 
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            Inventory Valuation <DollarSign className="h-4 w-4 text-emerald-600" />
+            Inventory Valuation <DollarSign className="h-4 w-4 text-foreground" />
           </span>
           <div className="text-xl font-bold text-foreground mt-2 truncate">
             {formatINR(analyticsData.totalValue)}
@@ -110,7 +110,7 @@ export function Module11DealerAnalytics({ dealer, products, enquiries }: Module1
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-emerald-600" /> Buyer Interest by Listed Product
+              <TrendingUp className="h-4 w-4 text-foreground" /> Buyer Interest by Listed Product
             </h3>
             <p className="text-[11px] text-muted-foreground">Direct view counters from buyer devices</p>
           </div>
@@ -136,7 +136,7 @@ export function Module11DealerAnalytics({ dealer, products, enquiries }: Module1
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="views" name="Product Views" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="views" name="Product Views" fill="#171717" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}

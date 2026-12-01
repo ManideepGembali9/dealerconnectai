@@ -64,21 +64,21 @@ export async function POST(request: Request) {
             to: cleanId,
             subject: `${otp} is your DealerConnect Password Reset Code`,
             html: `
-              <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
+              <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 16px; background-color: #ffffff;">
                 <div style="text-align: center; margin-bottom: 20px;">
-                  <h2 style="color: #059669; margin: 0; font-size: 24px;">DealerConnect AI</h2>
-                  <p style="color: #64748b; font-size: 13px; margin-top: 4px;">Merchant Security & Verification</p>
+                  <h2 style="color: #000000; margin: 0; font-size: 24px;">DealerConnect AI</h2>
+                  <p style="color: #52525b; font-size: 13px; margin-top: 4px;">Merchant Security & Verification</p>
                 </div>
-                <p style="color: #334155; font-size: 14px; line-height: 1.5;">Hello Dealer,</p>
-                <p style="color: #334155; font-size: 14px; line-height: 1.5;">You requested to reset your password. Use the verification code below to complete the reset process:</p>
+                <p style="color: #18181b; font-size: 14px; line-height: 1.5;">Hello Dealer,</p>
+                <p style="color: #18181b; font-size: 14px; line-height: 1.5;">You requested to reset your password. Use the verification code below to complete the reset process:</p>
                 <div style="text-align: center; margin: 28px 0;">
-                  <span style="display: inline-block; font-size: 32px; font-weight: 800; letter-spacing: 6px; padding: 14px 28px; background-color: #ecfdf5; color: #047857; border: 1px dashed #059669; border-radius: 12px; font-family: monospace;">
+                  <span style="display: inline-block; font-size: 32px; font-weight: 800; letter-spacing: 6px; padding: 14px 28px; background-color: #f4f4f5; color: #000000; border: 1px dashed #27272a; border-radius: 12px; font-family: monospace;">
                     ${otp}
                   </span>
                 </div>
-                <p style="color: #64748b; font-size: 12px; line-height: 1.5;">This code will expire in 10 minutes. If you did not make this request, please ignore this email or contact support.</p>
-                <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
-                <p style="color: #94a3b8; font-size: 11px; text-align: center; margin: 0;">DealerConnect AI © 2026. All rights reserved.</p>
+                <p style="color: #52525b; font-size: 12px; line-height: 1.5;">This code will expire in 10 minutes. If you did not make this request, please ignore this email or contact support.</p>
+                <hr style="border: 0; border-top: 1px solid #e4e4e7; margin: 24px 0;" />
+                <p style="color: #71717a; font-size: 11px; text-align: center; margin: 0;">DealerConnect AI © 2026. All rights reserved.</p>
               </div>
             `,
           });

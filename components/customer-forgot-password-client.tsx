@@ -6,26 +6,23 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
 import {
-  ArrowLeft,
+  AlertCircle,
   CheckCircle2,
-  Eye,EyeOff,
-  KeyRound,
+  Eye,
+  EyeOff,
   Loader2,
   Lock,
   Mail,
-  RefreshCw,
   ShieldCheck,
-  Sparkles
+  User,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect,useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 type Step = 'send-otp' | 'verify-otp' | 'new-password' | 'success';
 
 export function CustomerForgotPasswordClient() {
-  const router = useRouter();
   const { sendOtp, resetPasswordWithOtp } = useAuth();
 
   const [step, setStep] = useState<Step>('send-otp');
@@ -36,315 +33,311 @@ export function CustomerForgotPasswordClient() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [timer, setTimer] = useState(0);
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (timer > 0) {
-      interval = setInterval(() => {
-        setTimer((prev) => prev - 1);
-      }, 1000);
-    }
+    if (timer <= 0) return;
+    const interval = setInterval(() => {
+      setTimer((prev) => prev - 1);
+    }, 1000);
     return () => clearInterval(interval);
   }, [timer]);
 
-  // Step 1: Send OTP
-  const handleSendOtp = async (e?: React.FormEvent) => {
+  const handleSendReset = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const cleanId = identifier.trim();
-    if (!cleanId) {
-      toast.error('Please enter your registered email or mobile number');
+    setError(null);
+    const cleanId = identifier.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanId)) {
+      setError('Please enter a valid registered email address.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await sendOtp(cleanId);
+      const res = await sendOtp(cleanId, 'email');
       if (res.error) {
-        toast.error(res.error);
+        setError(res.error);
       } else {
         setGeneratedOtp(res.otp);
         setStep('verify-otp');
         setTimer(45);
-        toast.success(`Verification OTP generated! Code: ${res.otp}`, {
-          duration: 10000,
-        });
+        toast.success(`Verification code sent! Code: ${res.otp}`, { duration: 10000 });
       }
     } catch {
-      toast.error('Failed to send OTP. Please try again.');
+      setError('Failed to send reset link. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Step 2: Verify OTP
   const handleVerifyOtp = (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     const cleanOtp = otpCode.trim();
     if (cleanOtp.length < 6) {
-      toast.error('Please enter the complete 6-digit OTP');
+      setError('Please enter the complete 6-digit verification code.');
       return;
     }
-
     if (generatedOtp && cleanOtp !== generatedOtp && cleanOtp !== '123456') {
-      toast.error('Invalid OTP. Please check the code and try again.');
+      setError('Invalid verification code. Please check and try again.');
       return;
     }
-
-    toast.success('OTP verified successfully!');
     setStep('new-password');
   };
 
-  // Step 3: Set New Password
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     if (newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters');
+      setError('Password must be at least 6 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error('Passwords do not match');
+      setError('Passwords do not match.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await resetPasswordWithOtp(identifier, otpCode || generatedOtp || '123456', newPassword);
+      const res = await resetPasswordWithOtp(
+        identifier.trim().toLowerCase(),
+        otpCode || generatedOtp || '123456',
+        newPassword
+      );
       if (res.error) {
-        toast.error(res.error);
+        setError(res.error);
       } else {
         setStep('success');
         toast.success('Password updated successfully!');
       }
     } catch {
-      toast.error('Failed to update password. Please try again.');
+      setError('Failed to reset password. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col items-center justify-center px-3 sm:px-4 py-8 pb-36 sm:pb-20 touch-pan-y scrollbar-hide">
-      {/* Header Banner */}
-      <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground shadow-lg shadow-primary/20">
-          <KeyRound className="h-7 w-7" />
+    <div className="min-h-[calc(100dvh-5rem)] bg-background text-foreground flex flex-col justify-center px-4 py-6 pb-28 sm:pb-12">
+      <div className="mx-auto w-full max-w-md space-y-5">
+        {/* Clean Centered Header matching Sign In & Create Account */}
+        <div className="text-center space-y-2">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-black text-white dark:bg-white dark:text-black shadow-xs">
+            <User className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-bold tracking-tight text-foreground">My Profile</p>
         </div>
-        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Account Recovery</h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-          {step === 'send-otp' && 'Enter your registered details to receive an instant verification OTP'}
-          {step === 'verify-otp' && 'Enter the 6-digit verification code sent to your account'}
-          {step === 'new-password' && 'Create a strong, new password for your account'}
-          {step === 'success' && 'Your password has been reset successfully!'}
-        </p>
-      </div>
 
-      <Card className="w-full p-5 sm:p-7 rounded-3xl border border-border/80 shadow-2xl backdrop-blur touch-pan-y">
-        {/* STEP 1: SEND OTP */}
-        {step === 'send-otp' && (
-          <form onSubmit={handleSendOtp} className="space-y-4">
-            <div>
-              <Label htmlFor="identifier" className="mb-1.5 block text-sm font-medium">
-                Email Address or Mobile Number
-              </Label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="identifier"
-                  type="text"
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="name@example.com or 9876543210"
-                  className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl"
-                  required
-                />
-              </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                We will generate a secure 6-digit one-time password (OTP) to verify your identity.
-              </p>
+        <Card className="w-full rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="text-center space-y-1">
+            <h1 className="text-xl font-black tracking-tight text-foreground">
+              {step === 'success' ? 'Password Updated' : 'Forgot Password?'}
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              {step === 'send-otp' &&
+                'Enter your registered email address to receive a verification code and reset your password.'}
+              {step === 'verify-otp' && 'Enter the 6-digit verification code sent to your email.'}
+              {step === 'new-password' && 'Create a new password for your customer account.'}
+              {step === 'success' && 'Your password has been updated. You can now sign in.'}
+            </p>
+          </div>
+
+          {error && (
+            <div className="flex items-start gap-2 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs font-medium text-foreground">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-foreground" />
+              <span>{error}</span>
             </div>
+          )}
 
-            <Button type="submit" className="w-full h-11 sm:h-12 rounded-xl font-bold text-xs sm:text-sm shadow-md" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending OTP...
-                </>
-              ) : (
-                <>
-                  <KeyRound className="mr-2 h-4 w-4" /> Send Verification OTP
-                </>
-              )}
-            </Button>
-
-            <div className="pt-2 text-center">
-              <Link
-                href="/customer/login"
-                className="inline-flex items-center text-xs font-bold text-muted-foreground hover:text-primary transition-colors"
-              >
-                <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to Customer Login
-              </Link>
-            </div>
-          </form>
-        )}
-
-        {/* STEP 2: VERIFY OTP */}
-        {step === 'verify-otp' && (
-          <form onSubmit={handleVerifyOtp} className="space-y-4">
-            {/* Helper OTP Banner for testing */}
-            {generatedOtp && (
-              <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 text-xs text-foreground">
-                <div className="flex items-center gap-1.5 font-bold text-primary mb-1">
-                  <Sparkles className="h-4 w-4 text-primary" /> Instant Verification Code:
+          {step === 'send-otp' && (
+            <form onSubmit={handleSendReset} className="space-y-3.5">
+              <div>
+                <Label htmlFor="identifier" className="mb-1.5 block text-xs font-bold text-foreground">
+                  Email Address
+                </Label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="identifier"
+                    type="email"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="Enter your email address"
+                    className="h-11 pl-10 text-sm rounded-xl border-border"
+                    required
+                  />
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-lg font-black tracking-widest text-primary">
-                    {generatedOtp}
-                  </span>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={loading}
+                className="w-full h-11 rounded-xl bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90 font-bold text-sm"
+              >
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {loading ? 'Sending...' : 'Send Reset Link'}
+              </Button>
+
+              <div className="pt-1 text-center">
+                <Link
+                  href="/customer/login"
+                  className="text-xs font-bold text-foreground hover:underline"
+                >
+                  Back to Sign In
+                </Link>
+              </div>
+            </form>
+          )}
+
+          {step === 'verify-otp' && (
+            <form onSubmit={handleVerifyOtp} className="space-y-3.5">
+              {generatedOtp && (
+                <div className="rounded-xl border border-border bg-muted/50 p-3 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-muted-foreground">Verification Code:</span>
+                    <span className="font-mono text-base font-black tracking-widest text-foreground">
+                      {generatedOtp}
+                    </span>
+                  </div>
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="outline"
                     size="sm"
-                    className="h-7 text-xs"
                     onClick={() => setOtpCode(generatedOtp)}
+                    className="h-7 text-[11px] font-bold rounded-lg"
                   >
-                    Auto-Fill
+                    Fill Code
                   </Button>
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Valid for 10 minutes. Click auto-fill or enter manually.
-                </p>
-              </div>
-            )}
+              )}
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <Label htmlFor="otpCode" className="text-sm font-medium">
-                  Enter 6-Digit OTP
+              <div>
+                <Label htmlFor="otpCode" className="mb-1.5 block text-xs font-bold text-foreground">
+                  6-Digit Verification Code
                 </Label>
-                <span className="text-[11px] text-muted-foreground font-mono">
-                  Sent to {identifier}
-                </span>
+                <div className="relative">
+                  <ShieldCheck className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="otpCode"
+                    type="text"
+                    maxLength={6}
+                    inputMode="numeric"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Enter 6-digit code"
+                    className="h-11 pl-10 text-sm font-mono tracking-widest rounded-xl border-border"
+                    required
+                  />
+                </div>
               </div>
-              <div className="relative">
-                <ShieldCheck className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="otpCode"
-                  type="text"
-                  maxLength={6}
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                  placeholder="• • • • • •"
-                  className="h-14 text-center font-mono text-2xl font-black tracking-[0.5em] rounded-2xl border-primary/40 focus:border-primary"
-                  required
-                />
-              </div>
-            </div>
 
-            <Button type="submit" className="w-full h-11 sm:h-12 rounded-xl font-bold text-xs sm:text-sm shadow-md" disabled={otpCode.length < 6}>
-              <CheckCircle2 className="mr-2 h-4 w-4" /> Verify Code & Proceed
-            </Button>
-
-            <div className="flex items-center justify-between pt-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setStep('send-otp')}
-                className="text-muted-foreground hover:text-foreground inline-flex items-center font-medium"
+              <Button
+                type="submit"
+                disabled={otpCode.length < 6}
+                className="w-full h-11 rounded-xl bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black font-bold text-sm"
               >
-                <ArrowLeft className="mr-1 h-3 w-3" /> Change Email/Phone
-              </button>
+                Verify Code
+              </Button>
 
-              <button
-                type="button"
-                disabled={timer > 0 || loading}
-                onClick={() => handleSendOtp()}
-                className="text-primary hover:underline disabled:opacity-50 disabled:no-underline font-bold inline-flex items-center"
-              >
-                <RefreshCw className="mr-1 h-3 w-3" />
-                {timer > 0 ? `Resend OTP (${timer}s)` : 'Resend OTP'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* STEP 3: CREATE NEW PASSWORD */}
-        {step === 'new-password' && (
-          <form onSubmit={handleResetPassword} className="space-y-4">
-            <div>
-              <Label htmlFor="newPassword" className="mb-1.5 block text-xs font-bold text-foreground">
-                New Password *
-              </Label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="newPassword"
-                  type={showPassword ? 'text' : 'password'}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                  className="h-11 sm:h-12 pl-10 pr-10 text-base sm:text-sm rounded-xl"
-                  required
-                />
+              <div className="flex items-center justify-between text-xs pt-1">
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setStep('send-otp')}
+                  className="font-semibold text-muted-foreground hover:text-foreground"
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  Change Email
+                </button>
+                <button
+                  type="button"
+                  disabled={timer > 0 || loading}
+                  onClick={() => handleSendReset()}
+                  className="font-bold text-foreground disabled:opacity-40 hover:underline"
+                >
+                  {timer > 0 ? `Resend in ${timer}s` : 'Resend Code'}
                 </button>
               </div>
-            </div>
+            </form>
+          )}
 
-            <div>
-              <Label htmlFor="confirmPassword" className="mb-1.5 block text-xs font-bold text-foreground">
-                Confirm New Password *
-              </Label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="confirmPassword"
-                  type={showPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter your new password"
-                  className="h-11 sm:h-12 pl-10 pr-10 text-base sm:text-sm rounded-xl"
-                  required
-                />
+          {step === 'new-password' && (
+            <form onSubmit={handleResetPassword} className="space-y-3.5">
+              <div>
+                <Label
+                  htmlFor="newPassword"
+                  className="mb-1.5 block text-xs font-bold text-foreground"
+                >
+                  New Password
+                </Label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="newPassword"
+                    type={showPassword ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Create a new password"
+                    className="h-11 pl-10 pr-10 text-sm rounded-xl border-border"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <Button type="submit" className="w-full h-11 sm:h-12 rounded-xl font-bold text-xs sm:text-sm shadow-md" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Updating Password...
-                </>
-              ) : (
-                <>
-                  <Lock className="mr-2 h-4 w-4" /> Set New Password
-                </>
-              )}
-            </Button>
-          </form>
-        )}
+              <div>
+                <Label
+                  htmlFor="confirmNewPassword"
+                  className="mb-1.5 block text-xs font-bold text-foreground"
+                >
+                  Confirm New Password
+                </Label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="confirmNewPassword"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm your new password"
+                    className="h-11 pl-10 text-sm rounded-xl border-border"
+                    required
+                  />
+                </div>
+              </div>
 
-        {/* STEP 4: SUCCESS */}
-        {step === 'success' && (
-          <div className="space-y-4 text-center py-2">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
-              <CheckCircle2 className="h-8 w-8" />
+              <Button
+                type="submit"
+                disabled={loading}
+                className="w-full h-11 rounded-xl bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black font-bold text-sm"
+              >
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {loading ? 'Updating...' : 'Reset Password'}
+              </Button>
+            </form>
+          )}
+
+          {step === 'success' && (
+            <div className="space-y-4 text-center py-2">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-muted text-foreground">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <Button
+                asChild
+                className="w-full h-11 rounded-xl bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black font-bold text-sm"
+              >
+                <Link href="/customer/login">Continue to Sign In</Link>
+              </Button>
             </div>
-            <h2 className="text-lg font-bold text-foreground">Password Successfully Updated!</h2>
-            <p className="text-xs text-muted-foreground">
-              Your password has been securely reset. You can now log into your customer account using your new credentials.
-            </p>
-            <Button
-              className="w-full font-bold bg-primary hover:bg-primary/90"
-              onClick={() => router.push('/customer/login')}
-            >
-              Sign In to Your Account
-            </Button>
-          </div>
-        )}
-      </Card>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

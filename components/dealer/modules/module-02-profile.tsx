@@ -127,7 +127,7 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <Store className="h-7 w-7 text-emerald-600" /> My Shop Profile
+            <Store className="h-7 w-7 text-foreground" /> My Shop Profile
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Manage your store information, map coordinates, opening hours, contact lines & fulfillment options
@@ -139,7 +139,7 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
         {feedback && (
           <div
             className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
               }`}
           >
@@ -153,7 +153,7 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
         <Card className="p-6 border-border/80 shadow-sm space-y-4">
           <div className="pb-3 border-b border-border/60">
             <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-              <Store className="h-4 w-4 text-emerald-600" /> Store Identification & Description
+              <Store className="h-4 w-4 text-foreground" /> Store Identification & Description
             </h3>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               Public store details presented to local customers
@@ -215,7 +215,7 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
         <Card className="p-6 border-border/80 shadow-sm space-y-4">
           <div className="pb-3 border-b border-border/60">
             <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-              <MapPin className="h-4 w-4 text-emerald-600" /> Physical Location & Contact Channels
+              <MapPin className="h-4 w-4 text-foreground" /> Physical Location & Contact Channels
             </h3>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               Accurate coordinates power distance calculations on the customer map
@@ -305,7 +305,7 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
         <Card className="p-6 border-border/80 shadow-sm space-y-4">
           <div className="pb-3 border-b border-border/60">
             <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-              <Clock className="h-4 w-4 text-emerald-600" /> Store Opening & Closing Hours
+              <Clock className="h-4 w-4 text-foreground" /> Store Opening & Closing Hours
             </h3>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               Let neighborhood buyers know when your shop is open for physical visits
@@ -330,7 +330,7 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
         <Card className="p-6 border-border/80 shadow-sm space-y-4">
           <div className="pb-3 border-b border-border/60">
             <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-              <Truck className="h-4 w-4 text-emerald-600" /> Fulfillment & Service Radius
+              <Truck className="h-4 w-4 text-foreground" /> Fulfillment & Service Radius
             </h3>
             <p className="text-[11px] text-muted-foreground mt-0.5">
               Configure delivery terms and store pickup availability
@@ -382,7 +382,7 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
           <Button
             type="submit"
             disabled={saving}
-            className="font-bold gap-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md h-10 px-6"
+            className="font-bold gap-2 bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white shadow-md h-10 px-6"
           >
             <Save className="h-4 w-4" /> {saving ? 'Saving Profile...' : 'Save Shop Profile'}
           </Button>

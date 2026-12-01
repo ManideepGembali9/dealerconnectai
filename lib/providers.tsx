@@ -1,8 +1,9 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react';
+import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { toast } from 'sonner';
+import { apiSync } from './api-sync';
 import { Language, t as translate, LANGUAGES } from './i18n';
 import type { AppSettings, Product, ThemePreset } from './types';
 import { INITIAL_APP_SETTINGS } from './seed-data';
@@ -16,13 +17,19 @@ import { useRealtimeSync } from './realtime-client';
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   return (
-    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <NextThemesProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
       {children}
     </NextThemesProvider>
   );
 }
 
-// ---------- Dynamic Theme Engine ----------
+// ---------- Strict Monochrome Theme Engine (Black, White, Neutral Greys Only) ----------
+
+const MONOCHROME_THEME = {
+  primary: '#09090b',
+  secondary: '#f4f4f5',
+  accent: '#ececed',
+};
 
 const PRESET_COLOR_MAP: Record<
   ThemePreset,
@@ -35,117 +42,18 @@ const PRESET_COLOR_MAP: Record<
     navigation?: string;
   }
 > = {
-  'black-white': {
-    primary: '#171717',
-    secondary: '#f4f4f5',
-    accent: '#ececed',
-  },
-  'gold-navy': {
-    primary: '#d4a017',
-    secondary: '#1e293b',
-    accent: '#fef3c7',
-    header: '#0f172a',
-    navigation: '#0f172a',
-  },
-  'gold-black': {
-    primary: '#eab308',
-    secondary: '#18181b',
-    accent: '#fef08a',
-  },
-  blue: {
-    primary: '#2563eb',
-    secondary: '#eff6ff',
-    accent: '#dbeafe',
-  },
-  'green-white': {
-    primary: '#16a34a',
-    secondary: '#f0fdf4',
-    accent: '#dcfce7',
-  },
-  'royal-purple': {
-    primary: '#7c3aed',
-    secondary: '#f5f3ff',
-    accent: '#ede9fe',
-  },
-  sunset: {
-    primary: '#ea580c',
-    secondary: '#fff7ed',
-    accent: '#ffedd5',
-  },
-  emerald: {
-    primary: '#059669',
-    secondary: '#ecfdf5',
-    accent: '#d1fae5',
-  },
-  ocean: {
-    primary: '#0284c7',
-    secondary: '#f0f9ff',
-    accent: '#e0f2fe',
-  },
-  'navy-light': {
-    primary: '#1d4ed8',
-    secondary: '#f8fafc',
-    accent: '#e2e8f0',
-  },
-  'gold-sand': {
-    primary: '#b45309',
-    secondary: '#fffbeb',
-    accent: '#fef3c7',
-  },
+  'black-white': MONOCHROME_THEME,
+  'gold-navy': MONOCHROME_THEME,
+  'gold-black': MONOCHROME_THEME,
+  blue: MONOCHROME_THEME,
+  'green-white': MONOCHROME_THEME,
+  'royal-purple': MONOCHROME_THEME,
+  sunset: MONOCHROME_THEME,
+  emerald: MONOCHROME_THEME,
+  ocean: MONOCHROME_THEME,
+  'navy-light': MONOCHROME_THEME,
+  'gold-sand': MONOCHROME_THEME,
 };
-
-function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
-  const clean = hex.replace('#', '').trim();
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
-  const num = parseInt(full, 16);
-  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
-}
-
-function hexToHslString(hex: string): string | null {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return null;
-  const r = rgb.r / 255;
-  const g = rgb.g / 255;
-  const b = rgb.b / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  let h = 0;
-  let s = 0;
-  const l = (max + min) / 2;
-
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case r:
-        h = (g - b) / d + (g < b ? 6 : 0);
-        break;
-      case g:
-        h = (b - r) / d + 2;
-        break;
-      case b:
-        h = (r - g) / d + 4;
-        break;
-    }
-    h /= 6;
-  }
-
-  return `${Math.round(h * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
-}
-
-function contrastForegroundHsl(hex: string): string {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return '0 0% 98%';
-  const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
-  return luminance > 0.62 ? '0 0% 9%' : '0 0% 98%';
-}
 
 function applyThemeToDocument(settings: AppSettings) {
   if (typeof document === 'undefined') return;
@@ -153,29 +61,10 @@ function applyThemeToDocument(settings: AppSettings) {
   const themeClasses = Array.from(root.classList).filter((c) => c.startsWith('theme-'));
   themeClasses.forEach((c) => root.classList.remove(c));
 
-  const preset = settings.theme_preset || 'black-white';
-  root.classList.add(`theme-${preset}`);
-  root.setAttribute('data-theme-preset', preset);
+  root.classList.add('theme-black-white');
+  root.setAttribute('data-theme-preset', 'black-white');
 
-  const presetDef = PRESET_COLOR_MAP[preset] || PRESET_COLOR_MAP['black-white'];
-  const custom = settings.custom_colors || {};
-
-  const primaryHex = custom.button || custom.primary || settings.primary_color || presetDef.primary;
-  const secondaryHex = custom.secondary || settings.secondary_color || presetDef.secondary;
-  const accentHex = custom.accent || settings.accent_color || presetDef.accent;
-  const headerHex = custom.header || presetDef.header || null;
-  const navHex = custom.navigation || presetDef.navigation || null;
-
-  const isDefaultMonochrome =
-    preset === 'black-white' &&
-    !custom.primary &&
-    !custom.secondary &&
-    !custom.accent &&
-    !custom.button &&
-    !custom.header &&
-    !custom.navigation &&
-    (!settings.primary_color || settings.primary_color === INITIAL_APP_SETTINGS.primary_color);
-
+  // Remove any non-monochrome inline overrides so the strict Black & White theme holds everywhere
   const vars = [
     '--primary',
     '--primary-foreground',
@@ -188,41 +77,8 @@ function applyThemeToDocument(settings: AppSettings) {
     '--dc-nav-bg',
     '--dc-primary-hex',
   ];
+  vars.forEach((v) => root.style.removeProperty(v));
 
-  if (isDefaultMonochrome) {
-    vars.forEach((v) => root.style.removeProperty(v));
-  } else {
-    const primaryHsl = hexToHslString(primaryHex);
-    const secondaryHsl = hexToHslString(secondaryHex);
-    const accentHsl = hexToHslString(accentHex);
-
-    if (primaryHsl) {
-      root.style.setProperty('--primary', primaryHsl);
-      root.style.setProperty('--primary-foreground', contrastForegroundHsl(primaryHex));
-      root.style.setProperty('--ring', primaryHsl);
-      root.style.setProperty('--dc-primary-hex', primaryHex);
-    }
-    if (secondaryHsl) {
-      root.style.setProperty('--secondary', secondaryHsl);
-      root.style.setProperty('--secondary-foreground', contrastForegroundHsl(secondaryHex));
-    }
-    if (accentHsl) {
-      root.style.setProperty('--accent', accentHsl);
-      root.style.setProperty('--accent-foreground', contrastForegroundHsl(accentHex));
-    }
-    if (headerHex) {
-      root.style.setProperty('--dc-header-bg', headerHex);
-    } else {
-      root.style.removeProperty('--dc-header-bg');
-    }
-    if (navHex) {
-      root.style.setProperty('--dc-nav-bg', navHex);
-    } else {
-      root.style.removeProperty('--dc-nav-bg');
-    }
-  }
-
-  // Apply Admin default appearance only if user has not manually chosen one
   try {
     const savedUserTheme = localStorage.getItem('theme');
     if (!savedUserTheme && settings.default_appearance && settings.default_appearance !== 'system') {
@@ -359,21 +215,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [savedDealers, setSavedDealers] = useState<string[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettings>(INITIAL_APP_SETTINGS);
+  const stateSeqRef = useRef(0);
 
   const loadAccountState = useCallback(async (cid: string | null) => {
+    const reqSeq = ++stateSeqRef.current;
     setActiveCustomerId(cid);
     const wKey = getScopedStorageKey('dc-wishlist', cid);
     const cKey = getScopedStorageKey('dc-cart', cid);
     const dKey = getScopedStorageKey('dc-saved-dealers', cid);
+    const cmpKey = cid ? `dc-compare-${cid}` : 'dc-compare';
 
     if (cid) {
-      const guestWish = safeReadLocal<string[]>('dc-wishlist');
-      const guestCart = safeReadLocal<CartItem[]>('dc-cart');
-      const guestDealers = safeReadLocal<string[]>('dc-saved-dealers');
-
       const scopedWish = safeReadLocal<string[]>(wKey);
       const scopedCart = safeReadLocal<CartItem[]>(cKey);
       const scopedDealers = safeReadLocal<string[]>(dKey);
+      const scopedComp = safeReadLocal<string[]>(cmpKey);
 
       let dbWish: string[] = [];
       let dbDealers: string[] = [];
@@ -383,29 +239,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
         dbDealers = favs.filter((f) => f.type === 'dealer' && f.dealer_id).map((f) => f.dealer_id as string);
       } catch { }
 
-      const mergedWish = mergeUniqueIds(scopedWish, guestWish, dbWish);
-      const mergedDealers = mergeUniqueIds(scopedDealers, guestDealers, dbDealers);
-      const mergedCart = mergeCartLists(scopedCart, guestCart);
+      let serverWish: string[] = [];
+      let serverCart: CartItem[] = [];
+      let serverComp: string[] = [];
+      let serverDealers: string[] = [];
+      let serverLoc: AppLocation | null = null;
+      let hasServerState = false;
+
+      try {
+        const { state: srv } = await apiSync.fetchCustomerState();
+        if (srv) {
+          hasServerState = true;
+          serverWish = srv.wishlist || [];
+          serverCart = srv.cart || [];
+          serverComp = srv.compare || [];
+          serverDealers = srv.savedDealers || [];
+          serverLoc = srv.location || null;
+        }
+      } catch { }
+
+      if (reqSeq !== stateSeqRef.current) {
+        return;
+      }
+
+      const mergedWish = hasServerState ? mergeUniqueIds(serverWish, dbWish) : mergeUniqueIds(scopedWish, dbWish);
+      const mergedDealers = hasServerState ? mergeUniqueIds(serverDealers, dbDealers) : mergeUniqueIds(scopedDealers, dbDealers);
+      const mergedCart = hasServerState ? mergeCartLists(serverCart, []) : mergeCartLists(scopedCart, []);
+      const mergedComp = hasServerState ? mergeUniqueIds(serverComp) : mergeUniqueIds(scopedComp);
 
       try {
         localStorage.setItem(wKey, JSON.stringify(mergedWish));
         localStorage.setItem(dKey, JSON.stringify(mergedDealers));
         localStorage.setItem(cKey, JSON.stringify(mergedCart));
-        if (guestWish && guestWish.length > 0) localStorage.removeItem('dc-wishlist');
-        if (guestCart && guestCart.length > 0) localStorage.removeItem('dc-cart');
-        if (guestDealers && guestDealers.length > 0) localStorage.removeItem('dc-saved-dealers');
+        localStorage.setItem(cmpKey, JSON.stringify(mergedComp));
       } catch { }
 
       setWishlist(mergedWish);
       setSavedDealers(mergedDealers);
       setCart(mergedCart);
+      setCompare(mergedComp);
+      if (serverLoc && (serverLoc.pinCode || serverLoc.label)) {
+        setLocationState(serverLoc);
+        try { localStorage.setItem('dc-location', JSON.stringify(serverLoc)); } catch { }
+      }
     } else {
       const guestWish = mergeUniqueIds(safeReadLocal<string[]>('dc-wishlist'));
       const guestDealers = mergeUniqueIds(safeReadLocal<string[]>('dc-saved-dealers'));
       const guestCart = mergeCartLists(safeReadLocal<CartItem[]>('dc-cart'), []);
+      const guestComp = mergeUniqueIds(safeReadLocal<string[]>('dc-compare'));
       setWishlist(guestWish);
       setSavedDealers(guestDealers);
       setCart(guestCart);
+      setCompare(guestComp);
     }
   }, []);
 
@@ -420,6 +305,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useRealtimeSync(['settings'], refreshSettingsFromServer, {
     onReconnect: refreshSettingsFromServer,
   });
+
+  useRealtimeSync(
+    ['customer_state', 'products'],
+    () => {
+      const cid = getActiveCustomerId();
+      if (cid) {
+        loadAccountState(cid);
+      }
+    },
+    {
+      enabled: Boolean(activeCustomerId),
+      onReconnect: () => {
+        const cid = getActiveCustomerId();
+        if (cid) loadAccountState(cid);
+      },
+    }
+  );
 
   useEffect(() => {
     try {
@@ -473,11 +375,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const setLocation = (l: AppLocation) => {
+    stateSeqRef.current += 1;
     setLocationState(l);
     try { localStorage.setItem('dc-location', JSON.stringify(l)); } catch {}
+    const cid = activeCustomerId ?? getActiveCustomerId();
+    if (cid) {
+      apiSync.mutateCustomerState({ action: 'set_location', location: l }).catch(() => {});
+    }
   };
 
   const toggleWishlist = (id: string) => {
+    stateSeqRef.current += 1;
     const cid = activeCustomerId ?? getActiveCustomerId();
     const wKey = getScopedStorageKey('dc-wishlist', cid);
     setWishlist((prev) => {
@@ -490,23 +398,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     if (cid) {
       toggleDbFavorite(cid, 'product', id).catch(() => {});
+      apiSync.mutateCustomerState({ action: 'toggle_wishlist', productId: id }).catch(() => {});
     }
   };
 
   const toggleCompare = (id: string) => {
+    stateSeqRef.current += 1;
+    const cid = activeCustomerId ?? getActiveCustomerId();
+    const cmpKey = cid ? `dc-compare-${cid}` : 'dc-compare';
     setCompare((prev) => {
       let next: string[];
       if (prev.includes(id)) next = prev.filter((x) => x !== id);
       else if (prev.length >= 4) next = [...prev.slice(1), id];
       else next = [...prev, id];
-      try { localStorage.setItem('dc-compare', JSON.stringify(next)); } catch {}
+      try { localStorage.setItem(cmpKey, JSON.stringify(next)); } catch {}
       return next;
     });
+    if (cid) {
+      apiSync.mutateCustomerState({ action: 'toggle_compare', productId: id }).catch(() => {});
+    }
   };
 
   const clearCompare = () => {
+    stateSeqRef.current += 1;
+    const cid = activeCustomerId ?? getActiveCustomerId();
+    const cmpKey = cid ? `dc-compare-${cid}` : 'dc-compare';
     setCompare([]);
-    try { localStorage.removeItem('dc-compare'); } catch {}
+    try { localStorage.removeItem(cmpKey); } catch {}
+    if (cid) {
+      apiSync.mutateCustomerState({ action: 'clear_compare' }).catch(() => {});
+    }
   };
 
   const addRecentlyViewed = (id: string) => {
@@ -518,6 +439,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const toggleSavedDealer = (id: string) => {
+    stateSeqRef.current += 1;
     const cid = activeCustomerId ?? getActiveCustomerId();
     const dKey = getScopedStorageKey('dc-saved-dealers', cid);
     setSavedDealers((prev) => {
@@ -529,6 +451,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     if (cid) {
       toggleDbFavorite(cid, 'dealer', id).catch(() => {});
+      apiSync.mutateCustomerState({ action: 'toggle_saved_dealer', dealerId: id }).catch(() => {});
     }
   };
 
@@ -541,6 +464,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return false;
     }
 
+    stateSeqRef.current += 1;
     const cid = activeCustomerId ?? getActiveCustomerId();
     const cKey = getScopedStorageKey('dc-cart', cid);
     const maxQty =
@@ -575,10 +499,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try { localStorage.setItem(cKey, JSON.stringify(updated)); } catch {}
       return updated;
     });
+    if (addedOk && cid) {
+      apiSync
+        .mutateCustomerState({
+          action: 'add_to_cart',
+          productId: product.id,
+          quantity: qty,
+          selectedVariant: variant,
+        })
+        .catch(() => {});
+    }
     return addedOk;
   };
 
   const removeFromCart = (productId: string, variant?: string) => {
+    stateSeqRef.current += 1;
     const cid = activeCustomerId ?? getActiveCustomerId();
     const cKey = getScopedStorageKey('dc-cart', cid);
     setCart((prev) => {
@@ -590,9 +525,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try { localStorage.setItem(cKey, JSON.stringify(updated)); } catch {}
       return updated;
     });
+    if (cid) {
+      apiSync
+        .mutateCustomerState({ action: 'remove_from_cart', productId, selectedVariant: variant })
+        .catch(() => {});
+    }
   };
 
   const updateCartQuantity = (productId: string, qty: number, variant?: string) => {
+    stateSeqRef.current += 1;
     const cid = activeCustomerId ?? getActiveCustomerId();
     const cKey = getScopedStorageKey('dc-cart', cid);
     setCart((prev) => {
@@ -629,6 +570,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try { localStorage.setItem(cKey, JSON.stringify(updated)); } catch {}
       return updated;
     });
+    if (cid) {
+      apiSync
+        .mutateCustomerState({
+          action: 'update_cart_qty',
+          productId,
+          quantity: qty,
+          selectedVariant: variant,
+        })
+        .catch(() => {});
+    }
   };
 
   const syncCartProducts = useCallback(
@@ -671,10 +622,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const clearCart = () => {
+    stateSeqRef.current += 1;
     const cid = activeCustomerId ?? getActiveCustomerId();
     const cKey = getScopedStorageKey('dc-cart', cid);
     setCart([]);
     try { localStorage.removeItem(cKey); } catch {}
+    if (cid) {
+      apiSync.mutateCustomerState({ action: 'clear_cart' }).catch(() => {});
+    }
   };
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);

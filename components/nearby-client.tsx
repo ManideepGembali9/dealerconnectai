@@ -6,14 +6,22 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from '@/components/ui/select';
 import { SendEnquiryDialog } from '@/components/send-enquiry-dialog';
+import { useAuth } from '@/lib/auth';
 import { fetchApprovedDealers,fetchCategories,fetchDealersByPin } from '@/lib/data';
 import { estimateDriveTime,formatDistance,getAllPinCentroids,getPinCentroid,haversineKm } from '@/lib/geo';
+import {
+  buildCustomerLoginUrl,
+  clearPendingCustomerAction,
+  peekPendingCustomerAction,
+  savePendingCustomerAction,
+} from '@/lib/pending-action';
 import { useApp } from '@/lib/providers';
 import type { Category,Dealer } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ArrowLeft,Clock,LocateFixed,MapPin,MessageCircle,Navigation,Navigation2,Phone,Search,ShoppingBag,Star,Store,X } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback,useEffect,useMemo,useState } from 'react';
 import { toast } from 'sonner';
 
@@ -36,6 +44,8 @@ function isShopOpen(workingHours: Record<string, string>): boolean {
 }
 
 export function NearbyClient() {
+  const router = useRouter();
+  const { customerAuthenticated } = useAuth();
   const { location, setLocation } = useApp();
   const [pin, setPin] = useState(location.pinCode ?? '532440');
   const [dealers, setDealers] = useState<Dealer[]>([]);
@@ -84,6 +94,19 @@ export function NearbyClient() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!customerAuthenticated || dealers.length === 0) return;
+    const pending = peekPendingCustomerAction();
+    if (pending?.type === 'enquiry' && pending.redirect.startsWith('/nearby')) {
+      const target = dealers.find((d) => d.id === pending.dealerId);
+      if (target) {
+        setEnquiryDealer(target);
+        setEnquiryOpen(true);
+        clearPendingCustomerAction();
+      }
+    }
+  }, [customerAuthenticated, dealers]);
 
   const handlePin = (value: string) => {
     const clean = value.replace(/\D/g, '').slice(0, 6);
@@ -434,6 +457,15 @@ export function NearbyClient() {
                     <Button
                       size="sm"
                       onClick={() => {
+                        if (!customerAuthenticated) {
+                          savePendingCustomerAction({
+                            type: 'enquiry',
+                            dealerId: dealer.id,
+                            redirect: '/nearby',
+                          });
+                          router.push(buildCustomerLoginUrl('/nearby'));
+                          return;
+                        }
                         setEnquiryDealer(dealer);
                         setEnquiryOpen(true);
                       }}

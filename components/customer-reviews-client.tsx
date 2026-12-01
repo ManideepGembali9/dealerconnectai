@@ -164,15 +164,15 @@ export function CustomerReviewsClient() {
                         {rev.product_id ? 'Product Review' : 'Shop Review'}
                       </Badge>
                       {rev.is_hidden || rev.is_approved === false ? (
-                        <Badge className="bg-amber-500/15 text-amber-600 text-[10px] gap-1">
+                        <Badge className="bg-neutral-200 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200 text-[10px] gap-1">
                           <EyeOff className="h-3 w-3" /> Hidden by Moderation
                         </Badge>
                       ) : rev.is_flagged ? (
-                        <Badge className="bg-red-500/15 text-red-600 text-[10px] gap-1">
+                        <Badge className="bg-neutral-200 text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 text-[10px] gap-1">
                           <Flag className="h-3 w-3" /> Under Review
                         </Badge>
                       ) : (
-                        <Badge className="bg-emerald-500/15 text-emerald-600 text-[10px] gap-1">
+                        <Badge className="bg-neutral-100 text-foreground dark:bg-neutral-800 text-[10px] gap-1">
                           <CheckCircle2 className="h-3 w-3" /> Published
                         </Badge>
                       )}
@@ -229,7 +229,7 @@ export function CustomerReviewsClient() {
                             className={cn(
                               'h-5 w-5',
                               star <= editRating
-                                ? 'fill-amber-400 text-amber-400'
+                                ? 'fill-foreground text-foreground'
                                 : 'text-muted-foreground/40'
                             )}
                           />
@@ -270,7 +270,7 @@ export function CustomerReviewsClient() {
                           className={cn(
                             'h-4 w-4',
                             star <= rev.rating
-                              ? 'fill-amber-400 text-amber-400'
+                              ? 'fill-foreground text-foreground'
                               : 'text-muted-foreground/30'
                           )}
                         />
@@ -285,8 +285,8 @@ export function CustomerReviewsClient() {
                 )}
 
                 {rev.dealer_response && (
-                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  <div className="rounded-xl border border-border bg-muted/40 p-3">
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                       <MessageSquareReply className="h-3.5 w-3.5" />
                       Reply from {rev.responded_by || dealer?.shop_name || 'Dealer'}
                     </p>
@@ -295,7 +295,7 @@ export function CustomerReviewsClient() {
                 )}
 
                 {rev.moderation_notes && (rev.is_hidden || rev.is_flagged) && (
-                  <p className="text-xs text-amber-600">
+                  <p className="text-xs text-muted-foreground">
                     Moderation note: {rev.moderation_notes}
                   </p>
                 )}

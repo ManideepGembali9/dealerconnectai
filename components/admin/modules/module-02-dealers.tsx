@@ -301,7 +301,7 @@ export function Module02Dealers({
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
@@ -494,27 +494,27 @@ export function Module02Dealers({
                         {/* Status */}
                         <td className="px-4 py-3.5">
                           {app.status === 'approved' && (
-                            <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px] font-bold">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] font-bold">
                               Approved
                             </Badge>
                           )}
                           {app.status === 'pending' && (
-                            <Badge className="bg-amber-500/15 text-amber-600 border-amber-500/30 text-[10px] font-bold">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] font-bold">
                               Pending
                             </Badge>
                           )}
                           {app.status === 'under_review' && (
-                            <Badge className="bg-blue-500/15 text-blue-600 border-blue-500/30 text-[10px] font-bold">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] font-bold">
                               Under Review
                             </Badge>
                           )}
                           {app.status === 'rejected' && (
-                            <Badge className="bg-rose-500/15 text-rose-600 border-rose-500/30 text-[10px] font-bold">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] font-bold">
                               Rejected
                             </Badge>
                           )}
                           {app.status === 'more_info_required' && (
-                            <Badge className="bg-purple-500/15 text-purple-600 border-purple-500/30 text-[10px] font-bold">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] font-bold">
                               Info Required
                             </Badge>
                           )}
@@ -613,7 +613,7 @@ export function Module02Dealers({
                     </Button>
                     {d.status === 'pending' && (
                       <>
-                        <Button size="sm" disabled={actionLoading} onClick={() => handleStatusChange(d.id, 'approved')} className="h-8 px-2.5 text-[11px] font-bold bg-emerald-600 text-white rounded-lg">
+                        <Button size="sm" disabled={actionLoading} onClick={() => handleStatusChange(d.id, 'approved')} className="h-8 px-2.5 text-[11px] font-bold bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black rounded-lg">
                           <Check className="h-3.5 w-3.5 mr-1" /> Approve
                         </Button>
                         <Button size="sm" variant="destructive" disabled={actionLoading} onClick={() => handleStatusChange(d.id, 'blocked')} className="h-8 px-2.5 text-[11px] font-semibold rounded-lg">
@@ -622,12 +622,12 @@ export function Module02Dealers({
                       </>
                     )}
                     {d.status === 'approved' && (
-                      <Button size="sm" variant="outline" disabled={actionLoading} onClick={() => handleStatusChange(d.id, 'suspended')} className="h-8 px-2.5 text-[11px] text-amber-600 rounded-lg">
+                      <Button size="sm" variant="outline" disabled={actionLoading} onClick={() => handleStatusChange(d.id, 'suspended')} className="h-8 px-2.5 text-[11px] text-foreground rounded-lg">
                         Suspend
                       </Button>
                     )}
                     {(d.status === 'suspended' || d.status === 'blocked') && (
-                      <Button size="sm" variant="outline" disabled={actionLoading} onClick={() => handleStatusChange(d.id, 'approved')} className="h-8 px-2.5 text-[11px] text-emerald-600 rounded-lg">
+                      <Button size="sm" variant="outline" disabled={actionLoading} onClick={() => handleStatusChange(d.id, 'approved')} className="h-8 px-2.5 text-[11px] text-foreground rounded-lg">
                         Reinstate
                       </Button>
                     )}
@@ -755,7 +755,7 @@ export function Module02Dealers({
                                 size="sm"
                                 disabled={actionLoading}
                                 onClick={() => handleStatusChange(d.id, 'approved')}
-                                className="h-8 px-2.5 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
+                                className="h-8 px-2.5 text-[11px] font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white rounded-lg"
                               >
                                 <Check className="h-3.5 w-3.5 mr-1" /> Approve
                               </Button>
@@ -777,7 +777,7 @@ export function Module02Dealers({
                               variant="ghost"
                               disabled={actionLoading}
                               onClick={() => handleStatusChange(d.id, 'suspended')}
-                              className="h-8 px-2 text-[11px] text-amber-600 hover:text-amber-700 rounded-lg"
+                              className="h-8 px-2 text-[11px] text-foreground hover:text-foreground rounded-lg"
                             >
                               Suspend
                             </Button>
@@ -789,7 +789,7 @@ export function Module02Dealers({
                               variant="outline"
                               disabled={actionLoading}
                               onClick={() => handleStatusChange(d.id, 'approved')}
-                              className="h-8 px-2 text-[11px] text-emerald-600 font-semibold rounded-lg"
+                              className="h-8 px-2 text-[11px] text-foreground font-semibold rounded-lg"
                             >
                               Reinstate
                             </Button>
@@ -830,10 +830,10 @@ export function Module02Dealers({
                 <Badge
                   className={
                     selectedApp.status === 'approved'
-                      ? 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30'
+                      ? 'bg-muted text-foreground border-border'
                       : selectedApp.status === 'rejected'
-                      ? 'bg-rose-500/15 text-rose-600 border-rose-500/30'
-                      : 'bg-amber-500/15 text-amber-600 border-amber-500/30'
+                      ? 'bg-muted text-foreground border-border'
+                      : 'bg-muted text-foreground border-border'
                   }
                 >
                   {selectedApp.status.toUpperCase()}
@@ -979,7 +979,7 @@ export function Module02Dealers({
                     type="button"
                     disabled={appActionLoading}
                     onClick={() => handleApproveApplication(selectedApp.id)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs sm:text-sm h-10 px-4 gap-1.5"
+                    className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold rounded-xl text-xs sm:text-sm h-10 px-4 gap-1.5"
                   >
                     <Check className="h-4 w-4" /> Approve & Activate Dealership
                   </Button>

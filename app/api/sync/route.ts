@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getPortalAuthContext } from '@/lib/server-auth';
-import { getServerDb } from '@/lib/server-db';
+import { getServerDb, toPublicCustomerProfile } from '@/lib/server-db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -90,6 +90,7 @@ export async function GET(request: Request) {
     moderationLogs: isAdmin ? db.moderationLogs : [],
     notifications: visibleNotifications,
     pushNotifications: isAdmin ? db.pushNotifications : [],
+    customers: isAdmin ? db.customers.map(toPublicCustomerProfile) : [],
     platformSettings: db.platformSettings,
     appSettings: db.appSettings,
     updatedAt: db.updatedAt,

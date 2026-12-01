@@ -225,15 +225,15 @@ export function Module09Reviews({
                         <span className="text-xs text-muted-foreground">• {dealer.shop_name}</span>
                       )}
                       {isHidden ? (
-                        <Badge className="bg-amber-500/15 text-amber-700 text-[10px] gap-1">
+                        <Badge className="bg-muted text-foreground text-[10px] gap-1">
                           <EyeOff className="h-3 w-3" /> Hidden
                         </Badge>
                       ) : rev.is_flagged ? (
-                        <Badge className="bg-red-500/15 text-red-700 text-[10px] gap-1">
+                        <Badge className="bg-muted text-foreground text-[10px] gap-1">
                           <Flag className="h-3 w-3" /> Flagged
                         </Badge>
                       ) : (
-                        <Badge className="bg-emerald-500/15 text-emerald-700 text-[10px] gap-1">
+                        <Badge className="bg-muted text-foreground text-[10px] gap-1">
                           <CheckCircle2 className="h-3 w-3" /> Visible
                         </Badge>
                       )}
@@ -246,7 +246,7 @@ export function Module09Reviews({
                       <Star
                         key={i}
                         className={`h-4 w-4 ${
-                          i < rev.rating ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/30'
+                          i < rev.rating ? 'fill-foreground text-foreground' : 'text-muted-foreground/30'
                         }`}
                       />
                     ))}
@@ -258,8 +258,8 @@ export function Module09Reviews({
                 </p>
 
                 {rev.dealer_response && (
-                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
-                    <p className="font-bold text-emerald-700 flex items-center gap-1.5">
+                  <div className="rounded-xl border border-border bg-muted p-3 text-xs">
+                    <p className="font-bold text-foreground flex items-center gap-1.5">
                       <MessageSquareReply className="h-3.5 w-3.5" /> Dealer Response ({rev.responded_by || dealer?.shop_name || 'Dealer'})
                     </p>
                     <p className="mt-1 text-foreground">{rev.dealer_response}</p>
@@ -267,10 +267,10 @@ export function Module09Reviews({
                 )}
 
                 {rev.reports && rev.reports.length > 0 && (
-                  <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-2.5 text-xs space-y-1">
-                    <p className="font-bold text-red-700">Reports ({rev.reports.length})</p>
+                  <div className="rounded-xl border border-border bg-muted p-2.5 text-xs space-y-1">
+                    <p className="font-bold text-foreground">Reports ({rev.reports.length})</p>
                     {rev.reports.map((rep) => (
-                      <p key={rep.id} className="text-red-700/90">
+                      <p key={rep.id} className="text-foreground">
                         • {rep.reporter_name}: &ldquo;{rep.reason}&rdquo; ({timeAgo(rep.created_at)})
                       </p>
                     ))}
@@ -291,7 +291,7 @@ export function Module09Reviews({
                         variant="outline"
                         disabled={loadingId === rev.id}
                         onClick={() => handleModerationAction(rev.id, 'restore')}
-                        className="h-8 text-xs gap-1 rounded-xl text-emerald-700 border-emerald-500/30"
+                        className="h-8 text-xs gap-1 rounded-xl text-foreground border-border"
                       >
                         <Eye className="h-3.5 w-3.5" /> Restore Review
                       </Button>
@@ -302,7 +302,7 @@ export function Module09Reviews({
                           variant="outline"
                           disabled={loadingId === rev.id}
                           onClick={() => handleModerationAction(rev.id, 'approve')}
-                          className="h-8 text-xs gap-1 rounded-xl text-emerald-700"
+                          className="h-8 text-xs gap-1 rounded-xl text-foreground"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" /> Approve
                         </Button>
@@ -311,7 +311,7 @@ export function Module09Reviews({
                           variant="outline"
                           disabled={loadingId === rev.id}
                           onClick={() => handleModerationAction(rev.id, 'flag')}
-                          className="h-8 text-xs gap-1 rounded-xl text-amber-700"
+                          className="h-8 text-xs gap-1 rounded-xl text-foreground"
                         >
                           <Flag className="h-3.5 w-3.5" /> Flag
                         </Button>

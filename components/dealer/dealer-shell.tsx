@@ -110,20 +110,20 @@ export function DealerShell({
         <div className="flex h-16 items-center justify-between px-4 border-b border-border/70">
           {!collapsed ? (
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white font-bold shadow-md shadow-emerald-600/20">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-black text-white dark:bg-white dark:text-black font-bold shadow-md">
                 <Store className="h-5 w-5" />
               </div>
               <div className="flex flex-col leading-tight truncate">
                 <span className="font-black text-sm tracking-tight text-foreground truncate">
                   {dealer.shop_name}
                 </span>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
                   Dealer Portal
                 </span>
               </div>
             </div>
           ) : (
-            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white font-bold">
+            <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-black text-white dark:bg-white dark:text-black font-bold">
               <Store className="h-5 w-5" />
             </div>
           )}
@@ -162,7 +162,7 @@ export function DealerShell({
                 title={collapsed ? `${item.number}. ${displayTitle}` : undefined}
                 className={`group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
                   isActive
-                    ? 'bg-emerald-600 text-white shadow-sm'
+                    ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm'
                     : isLogout
                     ? 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive'
                     : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
@@ -172,8 +172,8 @@ export function DealerShell({
                 <span
                   className={`font-mono text-[11px] font-bold shrink-0 ${
                     isActive
-                      ? 'text-white'
-                      : 'text-muted-foreground/80 group-hover:text-emerald-600'
+                      ? 'text-white dark:text-black'
+                      : 'text-muted-foreground/80 group-hover:text-foreground'
                   }`}
                 >
                   {item.number}
@@ -190,7 +190,7 @@ export function DealerShell({
                   <span
                     className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
                       isActive
-                        ? 'bg-white text-emerald-600'
+                        ? 'bg-white text-black dark:bg-black dark:text-white'
                         : 'bg-destructive text-destructive-foreground animate-pulse'
                     }`}
                   >
@@ -262,7 +262,7 @@ export function DealerShell({
               <SheetContent side="left" className="w-80 p-0 flex flex-col">
                 <SheetHeader className="p-4 border-b border-border/70 text-left">
                   <SheetTitle className="flex items-center gap-2 text-base font-black">
-                    <Store className="h-5 w-5 text-emerald-600" /> {dealer.shop_name}
+                    <Store className="h-5 w-5 text-foreground" /> {dealer.shop_name}
                   </SheetTitle>
                   <p className="text-[11px] text-muted-foreground">
                     Dealer Merchant Management Console
@@ -284,7 +284,7 @@ export function DealerShell({
                         onClick={() => handleSelectTab(item)}
                         className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all ${
                           isActive
-                            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                            ? 'bg-black text-white dark:bg-white dark:text-black font-bold shadow-sm'
                             : isLogout
                             ? 'text-destructive hover:bg-destructive/10'
                             : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
@@ -343,7 +343,7 @@ export function DealerShell({
                   size="sm"
                   className="h-9 gap-2 px-2.5 rounded-xl border-border/80"
                 >
-                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-600 text-white font-bold text-xs">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-black text-white dark:bg-white dark:text-black font-bold text-xs">
                     {dealer.shop_name.charAt(0)}
                   </div>
                   <span className="hidden sm:inline text-xs font-bold truncate max-w-[120px]">
@@ -415,13 +415,13 @@ export function DealerShell({
                     setDrawerOpen(false);
                   }}
                   className={`relative flex flex-1 flex-col items-center justify-center py-1 transition-all active:scale-95 ${
-                    isActive ? 'text-emerald-600 font-black' : 'text-muted-foreground'
+                    isActive ? 'text-foreground font-black' : 'text-muted-foreground'
                   }`}
                 >
                   <div className="relative">
                     <div
                       className={`flex h-8 w-8 items-center justify-center rounded-xl ${
-                        isActive ? 'bg-emerald-600 text-white shadow-xs' : ''
+                        isActive ? 'bg-black text-white dark:bg-white dark:text-black shadow-xs' : ''
                       }`}
                     >
                       <IconComp className="h-4 w-4" />

@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { fetchApprovedDealers, fetchCategories, fetchProducts } from '@/lib/data';
+import { useAuth } from '@/lib/auth';
+import { buildCustomerLoginUrl, clearPendingCustomerAction, peekPendingCustomerAction, savePendingCustomerAction } from '@/lib/pending-action';
 import { INITIAL_CATEGORIES } from '@/lib/seed-data';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Category, Dealer, Product } from '@/lib/types';
@@ -63,6 +65,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 const ICON_MAP: Record<string, LucideIcon> = {
   Monitor,
@@ -129,8 +132,8 @@ function getCategoryIcon(cat: Category): LucideIcon {
 function CategoryIconTile({ category }: { category: Category }) {
   const CatIcon = getCategoryIcon(category);
   return (
-    <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-primary/10">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary">
+    <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-muted/50">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-xs">
         <CatIcon className="h-7 w-7" />
       </div>
     </div>
@@ -138,6 +141,8 @@ function CategoryIconTile({ category }: { category: Category }) {
 }
 
 export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?: string } = {}) {
+  const router = useRouter();
+  const { customerAuthenticated } = useAuth();
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
   const [dealers, setDealers] = useState<Dealer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -193,6 +198,18 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
       window.removeEventListener('storage', handleSync);
     };
   }, [loadCatalogData]);
+
+  useEffect(() => {
+    if (!customerAuthenticated || !selectedCategory || dealers.length === 0) return;
+    const pending = peekPendingCustomerAction();
+    if (pending?.type === 'enquiry' && pending.redirect.startsWith('/categories/')) {
+      const target = dealers.find((d) => d.id === pending.dealerId);
+      if (target) {
+        setEnquiryDealer(target);
+        clearPendingCustomerAction();
+      }
+    }
+  }, [customerAuthenticated, selectedCategory, dealers]);
 
   // Filter categories by search query
   const filteredCategories = useMemo(() => {
@@ -449,7 +466,7 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
                             {d.city}, PIN {d.pin_code}
                           </p>
                           <div className="flex items-center gap-1 text-xs text-foreground font-bold mt-0.5">
-                            <Star className="h-3 w-3 fill-warning text-warning" /> {d.rating.toFixed(1)} ({d.rating_count} reviews)
+                            <Star className="h-3 w-3 fill-foreground text-foreground" /> {d.rating.toFixed(1)} ({d.rating_count} reviews)
                           </div>
                         </div>
                       </div>
@@ -464,7 +481,18 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
                       <Button
                         type="button"
                         size="sm"
-                        onClick={() => setEnquiryDealer(d)}
+                        onClick={() => {
+                          if (!customerAuthenticated) {
+                            savePendingCustomerAction({
+                              type: 'enquiry',
+                              dealerId: d.id,
+                              redirect: `/categories/${selectedCategory.slug}`,
+                            });
+                            router.push(buildCustomerLoginUrl(`/categories/${selectedCategory.slug}`));
+                            return;
+                          }
+                          setEnquiryDealer(d);
+                        }}
                         className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 font-bold text-xs h-9 rounded-xl gap-1.5"
                       >
                         <MessageCircle className="h-3.5 w-3.5" /> Send Enquiry

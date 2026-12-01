@@ -62,18 +62,18 @@ const CATEGORY_OPTIONS: { value: DealerEnquiryCategory; label: string }[] = [
 
 const PRIORITY_BADGE: Record<DealerEnquiryPriority, string> = {
   low: 'bg-muted text-muted-foreground border-border',
-  medium: 'bg-blue-500/15 text-blue-700 border-blue-500/30 dark:text-blue-300',
-  high: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300',
-  urgent: 'bg-rose-500/15 text-rose-700 border-rose-500/30 dark:text-rose-300',
+  medium: 'bg-muted text-foreground border-border',
+  high: 'bg-muted text-foreground border-border',
+  urgent: 'bg-muted text-foreground border-border',
 };
 
 const STATUS_BADGE: Record<DealerEnquiryStatus, { label: string; className: string }> = {
-  new: { label: 'New', className: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300' },
-  open: { label: 'Open', className: 'bg-blue-500/15 text-blue-700 border-blue-500/30 dark:text-blue-300' },
-  in_progress: { label: 'In Progress', className: 'bg-indigo-500/15 text-indigo-700 border-indigo-500/30 dark:text-indigo-300' },
-  waiting_for_dealer: { label: 'Needs Your Reply', className: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300' },
-  responded: { label: 'Admin Replied', className: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300' },
-  resolved: { label: 'Resolved', className: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300' },
+  new: { label: 'New', className: 'bg-muted text-foreground border-border' },
+  open: { label: 'Open', className: 'bg-muted text-foreground border-border' },
+  in_progress: { label: 'In Progress', className: 'bg-muted text-foreground border-border' },
+  waiting_for_dealer: { label: 'Needs Your Reply', className: 'bg-muted text-foreground border-border' },
+  responded: { label: 'Admin Replied', className: 'bg-muted text-foreground border-border' },
+  resolved: { label: 'Resolved', className: 'bg-muted text-foreground border-border' },
   closed: { label: 'Closed', className: 'bg-muted text-muted-foreground border-border' },
 };
 
@@ -218,7 +218,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-            <HelpCircle className="h-7 w-7 text-emerald-600" /> Enquiry &amp; Lead Management
+            <HelpCircle className="h-7 w-7 text-foreground" /> Enquiry &amp; Lead Management
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Direct Dealer-to-Admin support tickets, product approval questions &amp; verification assistance
@@ -228,7 +228,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
         <Button
           type="button"
           onClick={() => setShowNewForm(true)}
-          className="h-10 font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white self-start sm:self-auto"
+          className="h-10 font-bold gap-1.5 bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" /> Submit Admin Enquiry
         </Button>
@@ -238,7 +238,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
@@ -283,7 +283,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
       {/* Enquiries List */}
       {loading ? (
         <div className="flex justify-center py-12">
-          <Loader2 className="h-7 w-7 animate-spin text-emerald-600" />
+          <Loader2 className="h-7 w-7 animate-spin text-foreground" />
         </div>
       ) : filtered.length === 0 ? (
         <Card className="p-10 text-center space-y-3 border-border/80">
@@ -297,7 +297,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
           <Button
             type="button"
             onClick={() => setShowNewForm(true)}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+            className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white text-xs font-bold"
           >
             <Plus className="h-3.5 w-3.5 mr-1" /> Submit First Enquiry
           </Button>
@@ -312,12 +312,12 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
               <Card
                 key={item.id}
                 onClick={() => setSelectedId(item.id)}
-                className="p-4 border-border/80 hover:border-emerald-500/40 cursor-pointer transition-all space-y-2.5"
+                className="p-4 border-border/80 hover:border-border cursor-pointer transition-all space-y-2.5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                      <span className="font-mono text-[11px] font-bold text-foreground">
                         {item.id}
                       </span>
                       <Badge variant="outline" className={`text-[10px] font-bold capitalize ${PRIORITY_BADGE[item.priority]}`}>
@@ -345,7 +345,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
                     <span className="truncate">
                       <strong className="capitalize">{latestReply.sender_role}:</strong> {latestReply.message}
                     </span>
-                    <span className="text-[10px] text-emerald-600 font-bold shrink-0">
+                    <span className="text-[10px] text-foreground font-bold shrink-0">
                       Open Conversation →
                     </span>
                   </div>
@@ -360,7 +360,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 pt-2">
         <Card className="p-4 border-border/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-foreground">
               <Phone className="h-4 w-4" />
             </div>
             <div>
@@ -375,15 +375,15 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
 
         <Card className="p-4 border-border/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-foreground">
               <MessageCircle className="h-4 w-4" />
             </div>
             <div>
               <p className="font-bold text-xs text-foreground">WhatsApp Desk</p>
-              <p className="text-[11px] font-mono text-emerald-600">+91 98480 12345</p>
+              <p className="text-[11px] font-mono text-foreground">+91 98480 12345</p>
             </div>
           </div>
-          <Button asChild size="sm" className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white">
+          <Button asChild size="sm" className="h-8 text-xs bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white">
             <a href="https://wa.me/919848012345" target="_blank" rel="noopener noreferrer">
               WhatsApp
             </a>
@@ -392,7 +392,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
 
         <Card className="p-4 border-border/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-foreground">
               <Mail className="h-4 w-4" />
             </div>
             <div>
@@ -400,7 +400,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
               <p className="text-[11px] font-mono text-muted-foreground">dealers@dealerconnect.ai</p>
             </div>
           </div>
-          <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+          <ShieldCheck className="h-4 w-4 text-foreground shrink-0" />
         </Card>
       </div>
 
@@ -409,7 +409,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Plus className="h-5 w-5 text-emerald-600" /> New Enquiry to Platform Admin
+              <Plus className="h-5 w-5 text-foreground" /> New Enquiry to Platform Admin
             </DialogTitle>
             <DialogDescription className="text-xs">
               Your enquiry is logged privately between {dealer.shop_name} and Platform Administrators.
@@ -489,7 +489,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
               <Button
                 type="submit"
                 disabled={submitting}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold"
               >
                 {submitting ? (
                   <>
@@ -512,7 +512,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
           <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex flex-wrap items-center gap-2 text-base font-black">
-                <span className="font-mono text-emerald-600">{selectedEnquiry.id}</span>
+                <span className="font-mono text-foreground">{selectedEnquiry.id}</span>
                 <span>•</span>
                 <span>{selectedEnquiry.subject}</span>
               </DialogTitle>
@@ -556,7 +556,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
                       <div
                         className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${
                           isDealerMsg
-                            ? 'bg-emerald-600 text-white'
+                            ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black'
                             : 'bg-card border border-border text-foreground'
                         }`}
                       >
@@ -589,7 +589,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
                       type="button"
                       disabled={replying || !replyText.trim()}
                       onClick={handleSendReply}
-                      className="h-auto bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4"
+                      className="h-auto bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold px-4"
                     >
                       {replying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                     </Button>

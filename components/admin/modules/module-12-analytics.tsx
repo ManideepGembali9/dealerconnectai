@@ -151,9 +151,9 @@ export function Module12Analytics({
 
         <Card className="p-4 border-border/80">
           <span className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-            Approved Dealers <Store className="h-4 w-4 text-emerald-500" />
+            Approved Dealers <Store className="h-4 w-4 text-foreground" />
           </span>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">
+          <div className="text-2xl font-bold text-foreground mt-2">
             {dealers.filter((d) => d.status === 'approved').length}
           </div>
           <span className="text-[10px] text-muted-foreground">Verified merchant partners</span>
@@ -207,7 +207,7 @@ export function Module12Analytics({
                   type="monotone"
                   dataKey="volume"
                   name="Searches"
-                  stroke="#3b82f6"
+                  stroke="#171717"
                   strokeWidth={2.5}
                   dot={{ r: 4 }}
                 />
@@ -241,7 +241,7 @@ export function Module12Analytics({
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="products" name="Products" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="products" name="Products" fill="#171717" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

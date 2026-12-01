@@ -29,19 +29,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 const STATUS_CONFIG: Record<EnquiryStatus, { label: string; className: string }> = {
   pending: {
     label: 'Pending',
-    className: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
+    className: 'bg-muted text-foreground border-border',
   },
   viewed: {
     label: 'Viewed',
-    className: 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30',
+    className: 'bg-secondary text-secondary-foreground border-border',
   },
   responded: {
     label: 'Responded',
-    className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+    className: 'bg-primary text-primary-foreground border-primary',
   },
   resolved: {
     label: 'Resolved',
-    className: 'bg-primary/15 text-primary border-primary/30',
+    className: 'bg-primary text-primary-foreground border-primary',
   },
   closed: {
     label: 'Closed',
@@ -299,8 +299,8 @@ export function CustomerEnquiriesClient() {
                               key={msg.id}
                               className={`rounded-xl border p-2.5 text-xs ${
                                 msg.sender_role === 'dealer'
-                                  ? 'border-emerald-500/30 bg-emerald-500/10'
-                                  : 'border-primary/20 bg-primary/5'
+                                  ? 'border-foreground/30 bg-muted/60'
+                                  : 'border-border bg-card'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2 mb-0.5">
@@ -318,9 +318,9 @@ export function CustomerEnquiriesClient() {
                         </div>
                       ) : (
                         e.dealer_response && (
-                          <div className="mt-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs space-y-1">
+                          <div className="mt-2.5 rounded-xl border border-foreground/30 bg-muted/60 p-3 text-xs space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                              <span className="font-bold text-foreground flex items-center gap-1">
                                 <MessageCircle className="h-3.5 w-3.5" /> Dealer Response
                               </span>
                               {e.responded_at && (
@@ -379,7 +379,7 @@ export function CustomerEnquiriesClient() {
                             onClick={() => handleUpdateCustomerStatus(e, 'resolved')}
                             className="h-7 px-2.5 text-[11px] font-semibold rounded-lg gap-1"
                           >
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                            <CheckCircle2 className="h-3 w-3 text-foreground" />
                             {updatingId === e.id ? 'Updating...' : 'Mark Resolved'}
                           </Button>
                         )}
@@ -392,7 +392,7 @@ export function CustomerEnquiriesClient() {
           </div>
         ) : (
           <Card className="p-10 sm:p-12 text-center rounded-3xl border-dashed space-y-3">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-border bg-muted text-foreground">
               <MessageSquare className="h-8 w-8" />
             </div>
             <h2 className="text-base font-bold text-foreground">No Product Enquiries Yet</h2>
@@ -404,7 +404,7 @@ export function CustomerEnquiriesClient() {
             <div className="pt-1">
               <Link
                 href="/search"
-                className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#FF7E5F] to-[#FF3F6C] px-7 py-2.5 text-xs font-bold text-white shadow-md hover:opacity-95 transition-opacity"
+                className="inline-flex items-center justify-center rounded-full bg-black dark:bg-white px-7 py-2.5 text-xs font-bold text-white dark:text-black shadow-xs hover:opacity-90 transition-opacity"
               >
                 Find Products
               </Link>

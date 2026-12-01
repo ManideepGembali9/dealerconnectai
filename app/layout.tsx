@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from 'next';
 import { ThemeProvider, AppProvider } from '@/lib/providers';
 import { AuthProvider } from '@/lib/auth';
 import { ClientShell } from '@/components/client-shell';
-import { PermissionPrompt } from '@/components/permission-prompt';
 import { ServiceWorkerRegister } from '@/components/sw-register';
+import { Toaster } from '@/components/ui/sonner';
 import { getAppUrl } from '@/lib/utils';
 
 export const viewport: Viewport = {
@@ -12,7 +12,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   viewportFit: 'cover',
-  themeColor: '#D4AF37',
+  themeColor: '#000000',
 };
 
 export const metadata: Metadata = {
@@ -53,7 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AppProvider>
             <AuthProvider>
               <ClientShell>{children}</ClientShell>
-              <PermissionPrompt />
+              <Toaster />
               <ServiceWorkerRegister />
             </AuthProvider>
           </AppProvider>

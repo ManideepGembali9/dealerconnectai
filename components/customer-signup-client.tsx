@@ -2,30 +2,40 @@
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CustomerGoogleAuthButton } from '@/components/customer-google-auth';
 import { useAuth } from '@/lib/auth';
-import { AlertCircle, Loader2, Lock, Mail, MapPin, Phone, User as UserIcon, UserPlus } from 'lucide-react';
+import { getPinCentroid, isValidIndianPin } from '@/lib/geo';
+import { useApp } from '@/lib/providers';
+import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail, MapPin, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export function CustomerSignupClient() {
   const router = useRouter();
   const { signUpCustomer } = useAuth();
+  const { setLocation } = useApp();
+
   const [form, setForm] = useState({
     fullName: '',
     email: '',
-    phone: '',
+    pinCode: '',
     password: '',
     confirmPassword: '',
-    pinCode: '',
   });
-  const [agreed, setAgreed] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [redirectParam, setRedirectParam] = useState('');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const r = new URLSearchParams(window.location.search).get('redirect');
+    if (r) setRedirectParam(r);
+  }, []);
 
   const getRedirectPath = () => {
     if (typeof window === 'undefined') return '/';
@@ -44,145 +54,269 @@ export function CustomerSignupClient() {
     return '/';
   };
 
-  const handleChange = (k: string, v: string) => setForm((prev) => ({ ...prev, [k]: v }));
+  const handleChange = (k: keyof typeof form, v: string) => {
+    setError(null);
+    setForm((prev) => ({ ...prev, [k]: v }));
+  };
+
+  const handlePinChange = (raw: string) => {
+    setError(null);
+    const digitsOnly = raw.replace(/\D/g, '').slice(0, 6);
+    setForm((prev) => ({ ...prev, pinCode: digitsOnly }));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!form.fullName.trim()) { setError('Please enter your full name'); return; }
-    if (!form.email.trim()) { setError('Please enter your email'); return; }
-    if (!form.phone.trim()) { setError('Please enter your mobile number'); return; }
-    if (form.password.length < 6) { setError('Password must be at least 6 characters'); return; }
-    if (form.password !== form.confirmPassword) { setError('Passwords do not match'); return; }
-    if (!agreed) { setError('Please accept the Terms of Service and Privacy Policy'); return; }
+    const cleanName = form.fullName.trim();
+    const cleanEmail = form.email.trim().toLowerCase();
+    const cleanPin = form.pinCode.trim();
+
+    if (cleanName.length < 2) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!isValidIndianPin(cleanPin)) {
+      setError('Please enter a valid 6-digit Indian PIN code (numbers only, starting 1-9).');
+      return;
+    }
+    if (form.password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (form.password !== form.confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
 
     setLoading(true);
     try {
       const { error: sErr } = await signUpCustomer(
-        form.email,
+        cleanEmail,
         form.password,
-        form.fullName,
-        form.phone,
-        form.pinCode
+        cleanName,
+        '',
+        cleanPin
       );
       if (sErr) {
         setError(sErr);
       } else {
+        const centroid = getPinCentroid(cleanPin);
+        setLocation({
+          pinCode: cleanPin,
+          label: centroid?.label || `PIN ${cleanPin}`,
+          lat: centroid?.lat ?? null,
+          lng: centroid?.lng ?? null,
+        });
         router.push(getRedirectPath());
       }
     } catch {
-      setError('Sign up failed. Please try again.');
+      setError('Account creation failed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  const loginHref = redirectParam
+    ? `/customer/login?redirect=${encodeURIComponent(redirectParam)}`
+    : '/customer/login';
+
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col items-center justify-center px-3 sm:px-4 py-8 pb-36 sm:pb-20 touch-pan-y scrollbar-hide">
-      <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground shadow-lg shadow-primary/20">
-          <UserPlus className="h-7 w-7" />
-        </div>
-        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Create Customer Account</h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">Join DealerConnect AI to discover products and connect with local dealers</p>
-      </div>
-
-      <Card className="w-full p-5 sm:p-7 rounded-3xl border border-border/80 shadow-2xl backdrop-blur touch-pan-y">
-        {error && (
-          <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
+    <div className="min-h-[calc(100dvh-5rem)] bg-background text-foreground flex flex-col justify-center px-4 py-6 pb-28 sm:pb-12">
+      <div className="mx-auto w-full max-w-md space-y-5">
+        {/* Clean Centered Header */}
+        <div className="text-center space-y-2">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-black text-white dark:bg-white dark:text-black shadow-xs">
+            <User className="h-5 w-5" />
           </div>
-        )}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <Label htmlFor="fullName" className="mb-1.5 block text-xs font-bold text-foreground">Full Name *</Label>
-            <div className="relative">
-              <UserIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input id="fullName" value={form.fullName} onChange={(e) => handleChange('fullName', e.target.value)} placeholder="Enter your full name" className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl" required />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="email" className="mb-1.5 block text-xs font-bold text-foreground">Email *</Label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input id="email" type="email" value={form.email} onChange={(e) => handleChange('email', e.target.value)} placeholder="you@example.com" className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl" required />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="phone" className="mb-1.5 block text-xs font-bold text-foreground">Mobile Number *</Label>
-            <div className="relative">
-              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input id="phone" type="tel" value={form.phone} onChange={(e) => handleChange('phone', e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="9876543210" className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl" inputMode="numeric" required />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="pinCode" className="mb-1.5 block text-xs font-bold text-foreground">PIN Code</Label>
-            <div className="relative">
-              <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input id="pinCode" value={form.pinCode} onChange={(e) => handleChange('pinCode', e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="532440" className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl" inputMode="numeric" />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="password" className="mb-1.5 block text-xs font-bold text-foreground">Password *</Label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input id="password" type="password" value={form.password} onChange={(e) => handleChange('password', e.target.value)} placeholder="At least 6 characters" className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl" required />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="confirmPassword" className="mb-1.5 block text-xs font-bold text-foreground">Confirm Password *</Label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input id="confirmPassword" type="password" value={form.confirmPassword} onChange={(e) => handleChange('confirmPassword', e.target.value)} placeholder="Re-enter password" className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl" required />
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2">
-            <Checkbox checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} id="terms" />
-            <label htmlFor="terms" className="text-xs text-muted-foreground cursor-pointer">
-              I agree to the{' '}
-              <Link href="/" className="text-primary hover:underline">Terms of Service</Link> and{' '}
-              <Link href="/" className="text-primary hover:underline">Privacy Policy</Link>.
-            </label>
-          </div>
-
-          <Button type="submit" className="w-full h-11 sm:h-12 rounded-xl font-bold text-xs sm:text-sm shadow-md" disabled={loading}>
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
-            {loading ? 'Creating account...' : 'Create Account'}
-          </Button>
-        </form>
-
-        <div className="relative my-4">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-border" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground font-semibold">Or sign up with</span>
-          </div>
+          <p className="text-sm font-bold tracking-tight text-foreground">My Profile</p>
         </div>
 
-        <CustomerGoogleAuthButton
-          redirectTo={getRedirectPath()}
-          disabled={loading}
-          onError={setError}
-        />
+        {/* Auth Card */}
+        <Card className="w-full rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="text-center space-y-1">
+            <h1 className="text-xl font-black tracking-tight text-foreground">
+              Create Your Account
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              Discover and compare products from nearby local shops.
+            </p>
+          </div>
 
-        <div className="mt-4 text-center">
-          <p className="text-sm text-muted-foreground">
-            Already have an account?{' '}
-            <Link href="/customer/login" className="font-medium text-primary hover:underline">
-              Login
+          {/* Two Tabs: Sign In | Create Account */}
+          <div className="grid grid-cols-2 rounded-xl bg-muted p-1 border border-border">
+            <Link
+              href={loginHref}
+              className="rounded-lg py-2 text-center text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Sign In
             </Link>
-          </p>
-        </div>
-      </Card>
+            <div className="rounded-lg bg-card py-2 text-center text-xs font-bold text-foreground shadow-xs">
+              Create Account
+            </div>
+          </div>
+
+          {error && (
+            <div className="flex items-start gap-2 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs font-medium text-foreground">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-foreground" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Exact 5 Fields in Required Order */}
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            {/* 1. Full Name */}
+            <div>
+              <Label htmlFor="fullName" className="mb-1.5 block text-xs font-bold text-foreground">
+                Full Name
+              </Label>
+              <div className="relative">
+                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="fullName"
+                  value={form.fullName}
+                  onChange={(e) => handleChange('fullName', e.target.value)}
+                  placeholder="Enter your full name"
+                  className="h-11 pl-10 text-sm rounded-xl border-border"
+                  required
+                />
+              </div>
+            </div>
+
+            {/* 2. Email Address */}
+            <div>
+              <Label htmlFor="email" className="mb-1.5 block text-xs font-bold text-foreground">
+                Email Address
+              </Label>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="email"
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => handleChange('email', e.target.value)}
+                  placeholder="Enter your email address"
+                  className="h-11 pl-10 text-sm rounded-xl border-border"
+                  required
+                />
+              </div>
+            </div>
+
+            {/* 3. PIN Code */}
+            <div>
+              <Label htmlFor="pinCode" className="mb-1.5 block text-xs font-bold text-foreground">
+                PIN Code
+              </Label>
+              <div className="relative">
+                <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="pinCode"
+                  value={form.pinCode}
+                  onChange={(e) => handlePinChange(e.target.value)}
+                  placeholder="Enter 6-digit PIN code"
+                  inputMode="numeric"
+                  maxLength={6}
+                  className="h-11 pl-10 text-sm rounded-xl border-border"
+                  required
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Enter your 6-digit Indian postal PIN code.
+              </p>
+            </div>
+
+            {/* 4. Password */}
+            <div>
+              <Label htmlFor="password" className="mb-1.5 block text-xs font-bold text-foreground">
+                Password
+              </Label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={form.password}
+                  onChange={(e) => handleChange('password', e.target.value)}
+                  placeholder="Create your password"
+                  className="h-11 pl-10 pr-10 text-sm rounded-xl border-border"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* 5. Confirm Password */}
+            <div>
+              <Label
+                htmlFor="confirmPassword"
+                className="mb-1.5 block text-xs font-bold text-foreground"
+              >
+                Confirm Password
+              </Label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="confirmPassword"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  value={form.confirmPassword}
+                  onChange={(e) => handleChange('confirmPassword', e.target.value)}
+                  placeholder="Confirm your password"
+                  className="h-11 pl-10 pr-10 text-sm rounded-xl border-border"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full h-11 rounded-xl bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90 font-bold text-sm"
+            >
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {loading ? 'Creating Account...' : 'Create Account'}
+            </Button>
+          </form>
+
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-[11px] uppercase">
+              <span className="bg-card px-2.5 text-muted-foreground font-semibold">OR</span>
+            </div>
+          </div>
+
+          <CustomerGoogleAuthButton
+            redirectTo={getRedirectPath()}
+            disabled={loading}
+            onError={setError}
+          />
+        </Card>
+      </div>
     </div>
   );
 }

@@ -48,7 +48,7 @@ export function Module12DealerDelivery({ dealer, onRefreshDealer }: Module12Prop
       {/* Header */}
       <div>
         <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-          <Truck className="h-7 w-7 text-emerald-600" /> Delivery & Fulfillment Information
+          <Truck className="h-7 w-7 text-foreground" /> Delivery & Fulfillment Information
         </h1>
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
           Set your doorstep fulfillment coverage radius, delivery terms & counter pickup availability
@@ -103,7 +103,7 @@ export function Module12DealerDelivery({ dealer, onRefreshDealer }: Module12Prop
           <Button
             type="submit"
             disabled={saving}
-            className="font-bold gap-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md h-10 px-6"
+            className="font-bold gap-2 bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white shadow-md h-10 px-6"
           >
             <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Delivery Settings'}
           </Button>

@@ -32,7 +32,7 @@ export function Module04Products() {
             value="dealer-submissions"
             className="text-xs font-bold gap-1.5 data-[state=active]:bg-background data-[state=active]:text-foreground"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-amber-600" /> Dealer Submissions Review
+            <ShieldCheck className="h-3.5 w-3.5 text-foreground" /> Dealer Submissions Review
           </TabsTrigger>
         </TabsList>
 

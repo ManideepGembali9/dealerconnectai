@@ -80,9 +80,9 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
       return <MessageSquare className="h-4 w-4 text-primary" />;
     }
     if (type === 'new_review' || type === 'review_update') {
-      return <Star className="h-4 w-4 text-amber-500" />;
+      return <Star className="h-4 w-4 text-foreground" />;
     }
-    return <Store className="h-4 w-4 text-emerald-600" />;
+    return <Store className="h-4 w-4 text-foreground" />;
   };
 
   return (
@@ -90,9 +90,9 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-black text-foreground flex items-center gap-2">
-            <Bell className="h-5 w-5 text-emerald-600" /> Notifications &amp; Activity ({dealer.shop_name})
+            <Bell className="h-5 w-5 text-foreground" /> Notifications &amp; Activity ({dealer.shop_name})
             {unreadCount > 0 && (
-              <Badge className="bg-emerald-600 text-white text-[10px]">{unreadCount} new</Badge>
+              <Badge className="bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black text-[10px]">{unreadCount} new</Badge>
             )}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -119,7 +119,7 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
             <Card
               key={n.id}
               className={`p-4 rounded-2xl border-border/80 flex items-start gap-3 transition-colors ${
-                !n.is_read ? 'border-emerald-500/40 bg-emerald-500/5' : ''
+                !n.is_read ? 'border-border bg-muted' : ''
               }`}
             >
               <div className="h-9 w-9 rounded-xl bg-muted flex items-center justify-center shrink-0">
@@ -173,8 +173,8 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
           </h3>
           {broadcasts.map((n) => (
             <Card key={n.id} className="p-4 rounded-2xl border-border/80 flex items-start gap-3">
-              <div className="h-9 w-9 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
-                <Megaphone className="h-4 w-4 text-emerald-600" />
+              <div className="h-9 w-9 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                <Megaphone className="h-4 w-4 text-foreground" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">

@@ -4,6 +4,7 @@ import type {
   AppSettings,
   Brand,
   Category,
+  CustomerProfile,
   Dealer,
   DealerApplication,
   DealerApplicationStatus,
@@ -17,6 +18,15 @@ import type {
   ReviewReport,
 } from './types';
 import type { PlatformSupportSettings } from './server-db';
+
+export type CustomerStatePayload = {
+  wishlist: string[];
+  cart: Array<{ product: Product; quantity: number; selectedVariant?: string }>;
+  compare: string[];
+  savedDealers: string[];
+  location: { pinCode: string | null; label: string | null; lat: number | null; lng: number | null } | null;
+  updatedAt?: string;
+};
 
 export type SyncSnapshot = {
   categories: Category[];
@@ -322,6 +332,74 @@ export const apiSync = {
   deleteMetadata: (kind: 'category' | 'brand', id: string) =>
     apiJson(`/api/metadata?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    }),
+
+  fetchCurrentCustomer: () =>
+    apiJson<{ customer: CustomerProfile | null }>('/api/customers'),
+
+  fetchAdminCustomers: async (): Promise<
+    Array<CustomerProfile & { status: 'active' | 'inactive' | 'suspended'; search_count: number; enquiry_count: number }>
+  > => {
+    const data = await apiJson<{
+      customers: Array<
+        CustomerProfile & { status: 'active' | 'inactive' | 'suspended'; search_count: number; enquiry_count: number }
+      >;
+    }>('/api/customers');
+    return data.customers || [];
+  },
+
+  customerLogin: (email: string, password: string) =>
+    apiJson<{ customer: CustomerProfile; customerState?: CustomerStatePayload | null }>('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'login', email, password }),
+    }),
+
+  customerSignup: (payload: {
+    email: string;
+    password: string;
+    full_name: string;
+    phone?: string;
+    pin_code: string;
+  }) =>
+    apiJson<{ customer: CustomerProfile; customerState?: CustomerStatePayload | null }>('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'signup', ...payload }),
+    }),
+
+  customerGoogleAuth: (payload: {
+    email: string;
+    full_name?: string;
+    avatar_url?: string | null;
+    google_sub?: string;
+  }) =>
+    apiJson<{
+      customer: CustomerProfile;
+      isNewCustomer?: boolean;
+      customerState?: CustomerStatePayload | null;
+    }>('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'google', ...payload }),
+    }),
+
+  updateCustomerProfileApi: (data: Partial<CustomerProfile> & { new_password?: string }) =>
+    apiJson<{ customer: CustomerProfile }>('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'update', data }),
+    }),
+
+  updateAdminCustomerStatus: (id: string, status: 'active' | 'inactive' | 'suspended') =>
+    apiJson<{ customer: CustomerProfile }>('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'status', id, status }),
+    }),
+
+  fetchCustomerState: () => apiJson<{ state: CustomerStatePayload }>('/api/customer-state'),
+
+  mutateCustomerState: (payload: Record<string, unknown>) =>
+    apiJson<{ state: CustomerStatePayload }>('/api/customer-state', {
+      method: 'POST',
+      keepalive: true,
+      body: JSON.stringify(payload),
     }),
 };
 

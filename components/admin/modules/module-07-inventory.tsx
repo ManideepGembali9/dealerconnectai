@@ -81,23 +81,23 @@ export function Module07Inventory({ products, dealers, onNavigateTab }: Module07
         <Card className="p-4 border-border/80 flex items-center justify-between">
           <div>
             <span className="text-xs font-semibold text-muted-foreground">In Stock</span>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+            <div className="text-2xl font-bold text-foreground mt-1">
               {stockSummary.inStock}
             </div>
             <span className="text-[10px] text-muted-foreground">Ready for immediate fulfillment</span>
           </div>
-          <CheckCircle2 className="h-8 w-8 text-emerald-500/30" />
+          <CheckCircle2 className="h-8 w-8 text-foreground" />
         </Card>
 
         <Card className="p-4 border-border/80 flex items-center justify-between">
           <div>
             <span className="text-xs font-semibold text-muted-foreground">Limited Stock</span>
-            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">
+            <div className="text-2xl font-bold text-foreground mt-1">
               {stockSummary.limited}
             </div>
             <span className="text-[10px] text-muted-foreground">Under 5 units remaining</span>
           </div>
-          <AlertTriangle className="h-8 w-8 text-amber-500/30" />
+          <AlertTriangle className="h-8 w-8 text-foreground" />
         </Card>
 
         <Card className="p-4 border-border/80 flex items-center justify-between">

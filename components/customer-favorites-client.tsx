@@ -110,7 +110,7 @@ export function CustomerFavoritesClient() {
                     <div className="flex-1">
                       <Link href={`/dealer/${d.id}`}><p className="text-sm font-semibold hover:text-primary">{d.shop_name}</p></Link>
                       <p className="text-xs text-muted-foreground">{d.city}, {d.state}</p>
-                      <div className="mt-1 flex items-center gap-1"><Star className="h-3 w-3 text-yellow-500" /><span className="text-xs">{d.rating.toFixed(1)} ({d.rating_count})</span></div>
+                      <div className="mt-1 flex items-center gap-1"><Star className="h-3 w-3 fill-foreground text-foreground" /><span className="text-xs">{d.rating.toFixed(1)} ({d.rating_count})</span></div>
                     </div>
                     <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => removeFavorite(d.id, 'dealer')}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                   </div>

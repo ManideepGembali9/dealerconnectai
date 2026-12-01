@@ -40,10 +40,10 @@ type Module08Props = {
 };
 
 const STATUS_BADGE: Record<EnquiryStatus, { label: string; className: string }> = {
-  pending: { label: 'Pending', className: 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300' },
-  viewed: { label: 'Viewed', className: 'bg-blue-500/15 text-blue-700 border-blue-500/30 dark:text-blue-300' },
-  responded: { label: 'Responded', className: 'bg-indigo-500/15 text-indigo-700 border-indigo-500/30 dark:text-indigo-300' },
-  resolved: { label: 'Resolved', className: 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300' },
+  pending: { label: 'Pending', className: 'bg-muted text-foreground border-border' },
+  viewed: { label: 'Viewed', className: 'bg-muted text-foreground border-border' },
+  responded: { label: 'Responded', className: 'bg-muted text-foreground border-border' },
+  resolved: { label: 'Resolved', className: 'bg-muted text-foreground border-border' },
   closed: { label: 'Closed', className: 'bg-muted text-muted-foreground border-border' },
 };
 
@@ -184,7 +184,7 @@ export function Module08Enquiries({
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
@@ -336,7 +336,7 @@ export function Module08Enquiries({
                         <div className="text-[10px] font-mono text-muted-foreground">{e.id}</div>
                         {e.customer_phone && (
                           <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                            <Phone className="h-3 w-3 text-emerald-500" /> {e.customer_phone}
+                            <Phone className="h-3 w-3 text-foreground" /> {e.customer_phone}
                           </div>
                         )}
                       </td>
@@ -360,7 +360,7 @@ export function Module08Enquiries({
                           {e.message || 'Stock and price enquiry'}
                         </p>
                         {e.dealer_response && (
-                          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 line-clamp-1 mt-0.5 font-medium">
+                          <p className="text-[11px] text-foreground line-clamp-1 mt-0.5 font-medium">
                             Reply: {e.dealer_response}
                           </p>
                         )}
@@ -384,7 +384,7 @@ export function Module08Enquiries({
                             size="sm"
                             disabled={saving}
                             onClick={() => handleUpdateStatus(e, 'resolved')}
-                            className="h-8 px-2.5 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                            className="h-8 px-2.5 text-[11px] font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                           >
                             <Check className="h-3.5 w-3.5 mr-1" /> Resolve
                           </Button>
@@ -451,8 +451,8 @@ export function Module08Enquiries({
               </div>
 
               {selectedEnquiry.dealer_response && (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
-                  <span className="font-bold text-emerald-700 dark:text-emerald-300 block">Dealer Response</span>
+                <div className="rounded-xl border border-border bg-muted p-3 space-y-1">
+                  <span className="font-bold text-foreground block">Dealer Response</span>
                   <p className="text-foreground leading-relaxed">{selectedEnquiry.dealer_response}</p>
                 </div>
               )}
@@ -484,7 +484,7 @@ export function Module08Enquiries({
               <Button
                 disabled={saving}
                 onClick={() => handleUpdateStatus(selectedEnquiry, 'resolved', adminNotes)}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1"
+                className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold text-xs gap-1"
               >
                 <Check className="h-3.5 w-3.5" /> Save & Mark Resolved
               </Button>

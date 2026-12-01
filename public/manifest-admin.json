@@ -6,11 +6,17 @@
   "start_url": "/admin",
   "scope": "/admin",
   "display": "standalone",
-  "display_override": ["standalone", "window-controls-overlay"],
+  "display_override": [
+    "standalone",
+    "window-controls-overlay"
+  ],
   "orientation": "portrait-primary",
-  "background_color": "#3b0764",
-  "theme_color": "#8b5cf6",
-  "categories": ["business", "management"],
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "categories": [
+    "business",
+    "management"
+  ],
   "icons": [
     {
       "src": "/icons/admin-192x192.png",

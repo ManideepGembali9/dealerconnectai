@@ -18,10 +18,16 @@ import { toast } from 'sonner';
 
 export function WishlistClient() {
   const router = useRouter();
-  const { customerAuthenticated } = useAuth();
+  const { customerAuthenticated, loading: authLoading } = useAuth();
   const { wishlist, toggleWishlist, addToCart, cart, t } = useApp();
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!authLoading && !customerAuthenticated) {
+      router.replace('/customer/login?redirect=/wishlist');
+    }
+  }, [authLoading, customerAuthenticated, router]);
 
   const loadWishlistProducts = useCallback(async () => {
     if (wishlist.length === 0) {
@@ -96,15 +102,15 @@ export function WishlistClient() {
         </div>
       </header>
 
-      {loading ? (
+      {authLoading || !customerAuthenticated || loading ? (
         <div className="mx-auto max-w-7xl px-4 py-20 text-center">
           <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
       ) : products.length === 0 ? (
-        /* Empty Wishlist State */
+        /* Empty Wishlist State — Strict Black & White */
         <div className="mx-auto flex min-h-[calc(100vh-12rem)] max-w-md flex-col items-center justify-center px-6 py-12 text-center animate-in fade-in">
-          <div className="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-[#FF7E5F]/15 to-[#FF3F6C]/15 border border-[#FF3F6C]/20 shadow-sm">
-            <Heart className="h-14 w-14 text-[#FF3F6C]" strokeWidth={1.75} />
+          <div className="mb-6 flex h-28 w-28 items-center justify-center rounded-full bg-card border border-border shadow-xs">
+            <Heart className="h-14 w-14 text-foreground" strokeWidth={1.75} />
           </div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
             Empty Wishlist
@@ -115,7 +121,7 @@ export function WishlistClient() {
           <div className="mt-7 w-full max-w-xs">
             <Link
               href="/search"
-              className="flex w-full items-center justify-center rounded-full bg-gradient-to-r from-[#FF7E5F] to-[#FF3F6C] px-8 py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-500/20 hover:opacity-95 transition-all active:scale-[0.98]"
+              className="flex w-full items-center justify-center rounded-full bg-black dark:bg-white px-8 py-3.5 text-sm font-bold text-white dark:text-black shadow-xs hover:opacity-90 transition-all active:scale-[0.98]"
             >
               Continue Shopping
             </Link>
@@ -166,13 +172,13 @@ export function WishlistClient() {
                         toast.success('Removed from wishlist');
                       }}
                       aria-label={`Remove ${p.name} from wishlist`}
-                      className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card/95 text-rose-500 shadow-sm hover:bg-destructive hover:text-white transition-colors"
+                      className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-xs hover:bg-primary hover:text-primary-foreground transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                     {isOut && (
                       <div className="absolute inset-0 flex items-center justify-center bg-background/75 backdrop-blur-sm">
-                        <Badge variant="destructive" className="text-[10px] font-bold uppercase">
+                        <Badge variant="outline" className="bg-card text-foreground border-border text-[10px] font-bold uppercase">
                           Out of Stock
                         </Badge>
                       </div>
@@ -185,10 +191,10 @@ export function WishlistClient() {
                         variant="secondary"
                         className={
                           isOut
-                            ? 'bg-destructive/15 text-destructive text-[10px]'
+                            ? 'bg-muted text-muted-foreground text-[10px]'
                             : p.stock_status === 'limited'
-                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px]'
-                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]'
+                              ? 'bg-muted text-foreground border border-border text-[10px]'
+                              : 'bg-primary text-primary-foreground text-[10px]'
                         }
                       >
                         {isOut

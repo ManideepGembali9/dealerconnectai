@@ -214,7 +214,7 @@ export function CustomerPersonalInfoClient() {
           )}
 
           {success && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border bg-muted/50 p-3.5 text-xs text-foreground">
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
@@ -235,7 +235,7 @@ export function CustomerPersonalInfoClient() {
                   <p className="text-base font-bold text-foreground truncate">{customer.full_name}</p>
                   <p className="text-xs text-muted-foreground truncate">{customer.email}</p>
                   {verified && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
                       <ShieldCheck className="h-3 w-3" />
                       Verified Customer
                     </span>

@@ -131,7 +131,7 @@ export function CustomerSavedStoresClient() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-sm font-bold text-foreground truncate">{store.shop_name}</h3>
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted border border-border px-2 py-0.5 text-[11px] font-semibold text-foreground">
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                          <Star className="h-3 w-3 fill-foreground text-foreground" />
                           {Number(store.rating || 4.5).toFixed(1)}
                         </span>
                       </div>

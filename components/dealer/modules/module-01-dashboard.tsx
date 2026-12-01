@@ -97,7 +97,7 @@ export function Module01DealerDashboard({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="flex h-2.5 w-2.5 rounded-full bg-neutral-900 dark:bg-neutral-100 animate-pulse" />
             <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
               {dealer.shop_name}
             </h1>
@@ -111,7 +111,7 @@ export function Module01DealerDashboard({
           <Button
             size="sm"
             onClick={() => onNavigateTab('03-products')}
-            className="h-9 gap-1.5 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+            className="h-9 gap-1.5 font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white shadow-sm"
           >
             <Plus className="h-4 w-4" /> Add Products
           </Button>
@@ -128,10 +128,10 @@ export function Module01DealerDashboard({
 
       {/* Shop Profile Completion Card */}
       {stats.profilePercent < 100 && (
-        <Card className="p-4 border-emerald-500/30 bg-emerald-500/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <Card className="p-4 border-border bg-muted flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex-1 space-y-1">
             <div className="flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <UserCheck className="h-4 w-4 text-foreground" />
               <span className="font-bold text-xs sm:text-sm text-foreground">
                 Shop Profile Completion: {stats.profilePercent}%
               </span>
@@ -154,10 +154,10 @@ export function Module01DealerDashboard({
 
       {/* 6 Essential Performance Metric Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-emerald-500/50">
+        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-semibold">Total Listed</span>
-            <Package className="h-4 w-4 text-emerald-600" />
+            <Package className="h-4 w-4 text-foreground" />
           </div>
           <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {stats.totalListed}
@@ -165,12 +165,12 @@ export function Module01DealerDashboard({
           <div className="mt-1 text-[10px] text-muted-foreground">Shop catalog</div>
         </Card>
 
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-emerald-500/50">
+        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-semibold">Available</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+            <CheckCircle2 className="h-4 w-4 text-foreground" />
           </div>
-          <div className="mt-2 text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+          <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {stats.available}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground">In stock for buyers</div>
@@ -187,12 +187,12 @@ export function Module01DealerDashboard({
           <div className="mt-1 text-[10px] text-muted-foreground">Needs replenishment</div>
         </Card>
 
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-amber-500/50">
+        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-semibold">Pending Leads</span>
-            <Clock className="h-4 w-4 text-amber-500" />
+            <Clock className="h-4 w-4 text-foreground" />
           </div>
-          <div className="mt-2 text-xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
+          <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {stats.pendingEnquiries}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground">Open buyer queries</div>
@@ -212,7 +212,7 @@ export function Module01DealerDashboard({
         <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-primary/50">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-semibold">Inventory Value</span>
-            <DollarSign className="h-4 w-4 text-emerald-600" />
+            <DollarSign className="h-4 w-4 text-foreground" />
           </div>
           <div className="mt-2 text-lg font-bold tracking-tight text-foreground truncate">
             {formatINR(stats.totalInventoryValue)}
@@ -233,7 +233,7 @@ export function Module01DealerDashboard({
             onClick={() => onNavigateTab('03-products')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <Package className="h-3.5 w-3.5 text-emerald-600" /> My Products
+            <Package className="h-3.5 w-3.5 text-foreground" /> My Products
           </Button>
           <Button
             variant="outline"
@@ -241,7 +241,7 @@ export function Module01DealerDashboard({
             onClick={() => onNavigateTab('03-products')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <Plus className="h-3.5 w-3.5 text-emerald-600" /> Add from Catalogue
+            <Plus className="h-3.5 w-3.5 text-foreground" /> Add from Catalogue
           </Button>
           <Button
             variant="outline"
@@ -249,7 +249,7 @@ export function Module01DealerDashboard({
             onClick={() => onNavigateTab('13-support')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Admin Support
+            <CheckCircle2 className="h-3.5 w-3.5 text-foreground" /> Admin Support
           </Button>
           <Button
             variant="outline"
@@ -257,7 +257,7 @@ export function Module01DealerDashboard({
             onClick={() => onNavigateTab('08-enquiries')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <MessageSquare className="h-3.5 w-3.5 text-emerald-600" /> Customer Leads
+            <MessageSquare className="h-3.5 w-3.5 text-foreground" /> Customer Leads
           </Button>
           <Button
             variant="outline"
@@ -265,7 +265,7 @@ export function Module01DealerDashboard({
             onClick={() => onNavigateTab('12-delivery')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Delivery Radius
+            <ShieldCheck className="h-3.5 w-3.5 text-foreground" /> Delivery Radius
           </Button>
           <Button
             variant="outline"
@@ -273,7 +273,7 @@ export function Module01DealerDashboard({
             onClick={() => onNavigateTab('02-profile')}
             className="justify-start gap-2 h-9 text-xs font-semibold bg-card"
           >
-            <Store className="h-3.5 w-3.5 text-emerald-600" /> Shop Profile
+            <Store className="h-3.5 w-3.5 text-foreground" /> Shop Profile
           </Button>
         </div>
       </Card>
@@ -285,7 +285,7 @@ export function Module01DealerDashboard({
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <MessageSquare className="h-4 w-4 text-emerald-600" /> Recent Customer Leads
+                <MessageSquare className="h-4 w-4 text-foreground" /> Recent Customer Leads
               </h3>
               <p className="text-[11px] text-muted-foreground mt-0.5">
                 Local buyers asking for live price & availability
@@ -295,7 +295,7 @@ export function Module01DealerDashboard({
               variant="ghost"
               size="sm"
               onClick={() => onNavigateTab('08-enquiries')}
-              className="text-xs font-semibold gap-1 text-emerald-600 hover:text-emerald-700"
+              className="text-xs font-semibold gap-1 text-foreground hover:text-foreground"
             >
               View All ({enquiries.length}) <ArrowUpRight className="h-3 w-3" />
             </Button>

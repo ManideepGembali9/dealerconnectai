@@ -9,6 +9,7 @@ import {
   DialogHeader,DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { apiSync } from '@/lib/api-sync';
 import { broadcastSync } from '@/lib/firebase-db';
 import { timeAgo } from '@/lib/format';
 import type { CustomerProfile, Enquiry } from '@/lib/types';
@@ -127,71 +128,77 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    try {
-      const byEmail = new Map<string, AdminCustomerRow>();
-      for (const fc of FALLBACK_CUSTOMERS) {
-        byEmail.set(fc.email.toLowerCase(), fc);
-      }
+    let active = true;
+    const mergeAllCustomers = async () => {
+      try {
+        const byEmail = new Map<string, AdminCustomerRow>();
+        for (const fc of FALLBACK_CUSTOMERS) {
+          byEmail.set(fc.email.toLowerCase(), fc);
+        }
 
-      const mergeRawProfile = (raw: any, fallbackIndex = 0) => {
-        if (!raw || !raw.email) return;
-        const emailKey = String(raw.email).toLowerCase().trim();
-        const existing = byEmail.get(emailKey);
-        const rawStatus = raw.preferences?.account_status || raw.status || existing?.status || 'active';
-        const normalizedStatus: 'active' | 'inactive' | 'suspended' =
-          rawStatus === 'suspended' || rawStatus === 'inactive' ? rawStatus : 'active';
-        const relatedEnquiries = enquiries.filter(
-          (e) =>
-            (e.customer_id && e.customer_id === raw.id) ||
-            (e.customer_email && e.customer_email.toLowerCase() === emailKey)
-        ).length;
+        const mergeRawProfile = (raw: any, fallbackIndex = 0) => {
+          if (!raw || !raw.email) return;
+          const emailKey = String(raw.email).toLowerCase().trim();
+          const existing = byEmail.get(emailKey);
+          const rawStatus = raw.preferences?.account_status || raw.status || existing?.status || 'active';
+          const normalizedStatus: 'active' | 'inactive' | 'suspended' =
+            rawStatus === 'suspended' || rawStatus === 'inactive' ? rawStatus : 'active';
+          const relatedEnquiries = enquiries.filter(
+            (e) =>
+              (e.customer_id && e.customer_id === raw.id) ||
+              (e.customer_email && e.customer_email.toLowerCase() === emailKey)
+          ).length;
 
-        byEmail.set(emailKey, {
-          id: raw.id || existing?.id || `cust-reg-${fallbackIndex}`,
-          full_name: raw.full_name || existing?.full_name || 'Customer',
-          email: emailKey,
-          phone: raw.phone || existing?.phone || null,
-          pin_code: raw.pin_code || existing?.pin_code || '533201',
-          preferred_city: raw.preferred_city || existing?.preferred_city || 'Amalapuram',
-          preferred_location: raw.preferred_location || {},
-          avatar_url: raw.avatar_url || null,
-          preferences: { ...(existing?.preferences || {}), ...(raw.preferences || {}), account_status: normalizedStatus },
-          created_at: raw.created_at || existing?.created_at || new Date().toISOString(),
-          updated_at: raw.updated_at || new Date().toISOString(),
-          status: normalizedStatus,
-          search_count: existing?.search_count ?? 1,
-          enquiry_count: Math.max(relatedEnquiries, existing?.enquiry_count ?? 0),
+          byEmail.set(emailKey, {
+            id: raw.id || existing?.id || `cust-reg-${fallbackIndex}`,
+            full_name: raw.full_name || existing?.full_name || 'Customer',
+            email: emailKey,
+            phone: raw.phone || existing?.phone || null,
+            pin_code: raw.pin_code || existing?.pin_code || '533201',
+            preferred_city: raw.preferred_city || existing?.preferred_city || 'Amalapuram',
+            preferred_location: raw.preferred_location || {},
+            avatar_url: raw.avatar_url || null,
+            preferences: { ...(existing?.preferences || {}), ...(raw.preferences || {}), account_status: normalizedStatus },
+            created_at: raw.created_at || existing?.created_at || new Date().toISOString(),
+            updated_at: raw.updated_at || new Date().toISOString(),
+            status: normalizedStatus,
+            search_count: typeof raw.search_count === 'number' ? raw.search_count : existing?.search_count ?? 1,
+            enquiry_count: Math.max(relatedEnquiries, raw.enquiry_count ?? existing?.enquiry_count ?? 0),
+          });
+        };
+
+        const srvList = await apiSync.fetchAdminCustomers().catch(() => []);
+        if (Array.isArray(srvList)) {
+          srvList.forEach((p, idx) => mergeRawProfile(p, idx));
+        }
+
+        const regRaw = localStorage.getItem('dc-customers-registry');
+        if (regRaw) {
+          const parsed = JSON.parse(regRaw);
+          if (Array.isArray(parsed)) parsed.forEach((p, idx) => mergeRawProfile(p, idx));
+        }
+
+        const dbCustRaw = localStorage.getItem('dc_db_customers');
+        if (dbCustRaw) {
+          const parsed = JSON.parse(dbCustRaw);
+          if (Array.isArray(parsed)) parsed.forEach((p, idx) => mergeRawProfile(p, idx));
+        }
+
+        const mergedList = Array.from(byEmail.values()).map((c) => {
+          const liveCount = enquiries.filter(
+            (e) =>
+              (e.customer_id && e.customer_id === c.id) ||
+              (e.customer_email && e.customer_email.toLowerCase() === c.email.toLowerCase())
+          ).length;
+          return { ...c, enquiry_count: Math.max(liveCount, c.enquiry_count) };
         });
-      };
-
-      const regRaw = localStorage.getItem('dc-customers-registry');
-      if (regRaw) {
-        const parsed = JSON.parse(regRaw);
-        if (Array.isArray(parsed)) parsed.forEach((p, idx) => mergeRawProfile(p, idx));
-      }
-
-      const dbCustRaw = localStorage.getItem('dc_db_customers');
-      if (dbCustRaw) {
-        const parsed = JSON.parse(dbCustRaw);
-        if (Array.isArray(parsed)) parsed.forEach((p, idx) => mergeRawProfile(p, idx));
-      }
-
-      const wrapped = localStorage.getItem('dc_session_customer');
-      const legacy = localStorage.getItem('dc-auth-customer');
-      const sessionProfile = wrapped ? JSON.parse(wrapped)?.profile : legacy ? JSON.parse(legacy) : null;
-      if (sessionProfile?.email) mergeRawProfile(sessionProfile, 999);
-
-      // Update live enquiry counts on remaining rows too
-      const mergedList = Array.from(byEmail.values()).map((c) => {
-        const liveCount = enquiries.filter(
-          (e) =>
-            (e.customer_id && e.customer_id === c.id) ||
-            (e.customer_email && e.customer_email.toLowerCase() === c.email.toLowerCase())
-        ).length;
-        return { ...c, enquiry_count: Math.max(liveCount, c.enquiry_count) };
-      });
-      setCustomers(mergedList);
-    } catch {}
+        if (active) setCustomers(mergedList);
+      } catch {}
+    };
+    mergeAllCustomers();
+    return () => {
+      active = false;
+    };
   }, [enquiries]);
 
   const filtered = useMemo(() => {
@@ -212,6 +219,7 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
 
   const toggleCustomerStatus = (id: string, newStatus: 'active' | 'inactive' | 'suspended') => {
     const target = customers.find((c) => c.id === id);
+    apiSync.updateAdminCustomerStatus(id, newStatus).catch(() => {});
     setCustomers((prev) =>
       prev.map((c) =>
         c.id === id
@@ -309,7 +317,7 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
@@ -379,7 +387,7 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
                     <UserX className="h-3.5 w-3.5 mr-1" /> Suspend
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => toggleCustomerStatus(c.id, 'active')} className="h-8 px-2.5 text-[11px] text-emerald-600 font-semibold">
+                  <Button size="sm" variant="outline" onClick={() => toggleCustomerStatus(c.id, 'active')} className="h-8 px-2.5 text-[11px] text-foreground font-semibold">
                     <UserCheck className="h-3.5 w-3.5 mr-1" /> Activate
                   </Button>
                 )}
@@ -497,7 +505,7 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
                           size="sm"
                           variant="outline"
                           onClick={() => toggleCustomerStatus(c.id, 'active')}
-                          className="h-8 px-2 text-[11px] text-emerald-600 font-semibold"
+                          className="h-8 px-2 text-[11px] text-foreground font-semibold"
                         >
                           <UserCheck className="h-3.5 w-3.5 mr-1" /> Activate
                         </Button>
@@ -557,7 +565,7 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
                   </div>
                   <div className="p-2 rounded-lg bg-card border border-border/50">
                     <span className="text-muted-foreground block text-[10px]">Dealer Enquiries</span>
-                    <span className="text-base font-bold text-emerald-600">{selectedCustomer.enquiry_count}</span>
+                    <span className="text-base font-bold text-foreground">{selectedCustomer.enquiry_count}</span>
                   </div>
                 </div>
               </div>
@@ -574,7 +582,7 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
               ) : (
                 <Button
                   onClick={() => toggleCustomerStatus(selectedCustomer.id, 'active')}
-                  className="bg-emerald-600 text-white hover:bg-emerald-700 font-bold"
+                  className="bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black hover:bg-neutral-800 dark:hover:bg-neutral-200 font-bold"
                 >
                   Activate Account
                 </Button>

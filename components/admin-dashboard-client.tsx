@@ -3,6 +3,7 @@
 import { AdminLoginScreen } from '@/components/admin/admin-login-screen';
 import { AdminShell } from '@/components/admin/admin-shell';
 import { useAuth } from '@/lib/auth';
+import { apiSync } from '@/lib/api-sync';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import { useCallback,useEffect,useState } from 'react';
 
@@ -52,13 +53,14 @@ export function AdminDashboardClient() {
   const loadPlatformData = useCallback(async (isInitial = false) => {
     if (isInitial) setDataLoading(true);
     try {
-      const [dls, prods, cats, revs, logs, enqs] = await Promise.all([
+      const [dls, prods, cats, revs, logs, enqs, srvCustomers] = await Promise.all([
         getDbDealers(),
         getDbProducts({ includeUnapproved: true }),
         getDbCategories(),
         getDbReviews(),
         supabase.from('search_logs').select('*').limit(100),
         getDbEnquiries(),
+        apiSync.fetchAdminCustomers().catch(() => []),
       ]);
 
       setDealers(dls);
@@ -67,31 +69,8 @@ export function AdminDashboardClient() {
       setReviews(revs);
       setSearchLogs(logs?.data || []);
 
-      // Compute customer count from registered customer storage + session + baseline
-      let registryCount = 0;
-      if (typeof window !== 'undefined') {
-        try {
-          const emails = new Set<string>();
-          const reg = JSON.parse(localStorage.getItem('dc-customers-registry') || '[]');
-          if (Array.isArray(reg)) {
-            reg.forEach((c: any) => {
-              if (c?.email) emails.add(String(c.email).toLowerCase());
-            });
-          }
-          const dbCust = JSON.parse(localStorage.getItem('dc_db_customers') || '[]');
-          if (Array.isArray(dbCust)) {
-            dbCust.forEach((c: any) => {
-              if (c?.email) emails.add(String(c.email).toLowerCase());
-            });
-          }
-          const wrapped = localStorage.getItem('dc_session_customer');
-          if (wrapped) {
-            const p = JSON.parse(wrapped)?.profile;
-            if (p?.email) emails.add(String(p.email).toLowerCase());
-          }
-          registryCount = emails.size;
-        } catch {}
-      }
+      // Compute customer count from live server registry + fallback
+      const registryCount = Array.isArray(srvCustomers) ? srvCustomers.length : 0;
       setCustomerCount(Math.max(registryCount, 5));
       setEnquiries(enqs);
     } catch (err) {

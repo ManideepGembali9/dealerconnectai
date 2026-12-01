@@ -216,15 +216,15 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
 
   return (
     <div
-      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-x-hidden overscroll-none bg-gradient-to-br from-background via-purple-950/10 to-muted/40 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8 selection:bg-purple-500/20"
+      className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-x-hidden overscroll-none bg-gradient-to-br from-background via-muted/20 to-muted/40 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8 selection:bg-foreground/15"
     >
       {/* Decorative background grid */}
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(#8b5cf6_1px,transparent_1px)] opacity-15 [background-size:24px_24px]" />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(#71717a_1px,transparent_1px)] opacity-15 [background-size:24px_24px]" />
 
       <div className="relative my-auto w-full max-w-md space-y-3 sm:space-y-4 shrink-0">
         {/* Compact Mobile-App Header */}
         <div className="text-center space-y-1.5">
-          <div className="mx-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-purple-600 text-white shadow-lg shadow-purple-600/25">
+          <div className="mx-auto flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-black text-white dark:bg-white dark:text-black shadow-lg">
             <Shield className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
           <h1 className="text-xl font-black tracking-tight text-foreground sm:text-2xl">
@@ -238,12 +238,12 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
         <Card className="border border-border/80 shadow-xl backdrop-blur rounded-3xl p-4 sm:p-6 space-y-4 touch-pan-y">
           <div className="flex items-center justify-between pb-2.5 border-b border-border/60">
             <div className="flex items-center gap-2">
-              <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="flex h-2 w-2 rounded-full bg-foreground animate-pulse" />
               <span className="text-[11px] font-bold text-foreground uppercase tracking-wider">
                 Admin Sign In
               </span>
             </div>
-            <Badge variant="outline" className="text-[10px] font-semibold text-purple-600 border-purple-500/30">
+            <Badge variant="outline" className="text-[10px] font-semibold text-foreground border-border">
               Isolated Session
             </Badge>
           </div>
@@ -287,7 +287,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                 <button
                   type="button"
                   onClick={openForgotModal}
-                  className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline inline-flex items-center gap-1"
+                  className="text-xs font-bold text-foreground hover:underline inline-flex items-center gap-1"
                 >
                   <KeyRound className="h-3 w-3" /> Forgot Password?
                 </button>
@@ -318,7 +318,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
             <Button
               type="submit"
               disabled={submitting}
-              className="w-full h-11 sm:h-12 font-bold bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs sm:text-sm shadow-md transition-all mt-1"
+              className="w-full h-11 sm:h-12 font-bold bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 rounded-xl text-xs sm:text-sm shadow-md transition-all mt-1"
             >
               {submitting ? (
                 <span className="flex items-center gap-2">
@@ -345,7 +345,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
             <div className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
-                  <KeyRound className="h-5 w-5 text-purple-600" /> Admin Password Recovery
+                  <KeyRound className="h-5 w-5 text-foreground" /> Admin Password Recovery
                 </DialogTitle>
                 <DialogDescription className="text-xs">
                   Enter your registered administrator email to receive a secure 6-digit verification code.
@@ -382,11 +382,11 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                       type="button"
                       onClick={() => setForgotChannel('email')}
                       className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${forgotChannel === 'email'
-                        ? 'border-purple-600 bg-purple-500/10 text-foreground ring-2 ring-purple-500/20'
+                        ? 'border-foreground bg-muted text-foreground ring-2 ring-foreground/20'
                         : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
                         }`}
                     >
-                      <Mail className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'email' ? 'text-purple-600' : ''}`} />
+                      <Mail className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'email' ? 'text-foreground' : ''}`} />
                       <div>
                         <p className="text-xs font-bold">Email OTP</p>
                         <p className="text-[10px] text-muted-foreground">Via Nodemailer</p>
@@ -397,11 +397,11 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                       type="button"
                       onClick={() => setForgotChannel('sms')}
                       className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${forgotChannel === 'sms'
-                        ? 'border-purple-600 bg-purple-500/10 text-foreground ring-2 ring-purple-500/20'
+                        ? 'border-foreground bg-muted text-foreground ring-2 ring-foreground/20'
                         : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
                         }`}
                     >
-                      <Smartphone className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'sms' ? 'text-purple-600' : ''}`} />
+                      <Smartphone className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'sms' ? 'text-foreground' : ''}`} />
                       <div>
                         <p className="text-xs font-bold">SMS OTP</p>
                         <p className="text-[10px] text-muted-foreground">Via Twilio Verify</p>
@@ -419,7 +419,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                   type="button"
                   onClick={() => handleSendOtp()}
                   disabled={otpSending}
-                  className="bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
+                  className="bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
                 >
                   {otpSending ? (
                     <>
@@ -440,7 +440,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
-                  <ShieldCheck className="h-5 w-5 text-purple-600" /> Enter 6-Digit Code
+                  <ShieldCheck className="h-5 w-5 text-foreground" /> Enter 6-Digit Code
                 </DialogTitle>
                 <DialogDescription className="text-xs">
                   Enter the verification code dispatched to <strong className="text-foreground">{maskedDest}</strong>.
@@ -463,7 +463,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="------"
-                  className="h-14 text-center font-mono text-2xl font-black tracking-[0.5em] rounded-2xl border-purple-500/40 focus:border-purple-600 focus:ring-purple-500/20"
+                  className="h-14 text-center font-mono text-2xl font-black tracking-[0.5em] rounded-2xl border-border focus:border-foreground focus:ring-foreground/20"
                   autoFocus
                   required
                 />
@@ -472,7 +472,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                 </p>
 
                 {testOtpHint && (
-                  <div className="inline-flex items-center gap-1.5 py-1 px-3 rounded-full bg-purple-500/10 text-purple-600 text-[11px] font-semibold border border-purple-500/20">
+                  <div className="inline-flex items-center gap-1.5 py-1 px-3 rounded-full bg-muted text-foreground text-[11px] font-semibold border border-border">
                     <Sparkles className="h-3 w-3" /> Quick Test Code: <span className="font-mono font-bold">{testOtpHint}</span> (or 123456)
                   </div>
                 )}
@@ -495,7 +495,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                     type="button"
                     onClick={() => handleSendOtp()}
                     disabled={otpSending}
-                    className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline inline-flex items-center gap-1"
+                    className="text-xs font-bold text-foreground hover:underline inline-flex items-center gap-1"
                   >
                     <RefreshCw className="h-3 w-3" /> Resend Code Now
                   </button>
@@ -509,7 +509,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                 <Button
                   type="submit"
                   disabled={otpVerifying || otpCode.length < 6}
-                  className="bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
+                  className="bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
                 >
                   {otpVerifying ? (
                     <>
@@ -530,7 +530,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
             <form onSubmit={handleResetPassword} className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
-                  <Lock className="h-5 w-5 text-purple-600" /> Set New Master Password
+                  <Lock className="h-5 w-5 text-foreground" /> Set New Master Password
                 </DialogTitle>
                 <DialogDescription className="text-xs">
                   Create a new secure password for your administrator control account.
@@ -551,7 +551,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                     <button
                       type="button"
                       onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline"
+                      className="text-xs font-semibold text-foreground hover:underline"
                     >
                       {showNewPassword ? 'Hide' : 'Show'}
                     </button>
@@ -593,7 +593,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
                 <Button
                   type="submit"
                   disabled={resettingPassword || newPassword.length < 4}
-                  className="bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
+                  className="bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
                 >
                   {resettingPassword ? (
                     <>
@@ -612,7 +612,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
           {/* STEP 4: SUCCESS CONFIRMATION */}
           {forgotStep === 'success' && (
             <div className="py-4 text-center space-y-3">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 shadow-md">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-foreground shadow-md">
                 <CheckCircle2 className="h-8 w-8" />
               </div>
               <div>
@@ -625,7 +625,7 @@ export function AdminLoginScreen({ onLoginSuccess }: { onLoginSuccess?: () => vo
               <div className="pt-2">
                 <Button
                   onClick={() => setForgotOpen(false)}
-                  className="font-bold bg-purple-600 hover:bg-purple-700 text-white px-6 h-11 rounded-xl text-xs sm:text-sm"
+                  className="font-bold bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 px-6 h-11 rounded-xl text-xs sm:text-sm"
                 >
                   Continue to Sign In →
                 </Button>

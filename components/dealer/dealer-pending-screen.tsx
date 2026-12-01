@@ -22,14 +22,14 @@ export function DealerPendingScreen({ dealer, onRefresh }: PendingProps) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-amber-950/5 to-muted/40 p-4">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-muted/20 to-muted/40 p-4">
       <Card className="max-w-md w-full p-6 text-center border-border/80 shadow-2xl space-y-4">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-muted text-foreground">
           <Clock className="h-8 w-8 animate-pulse" />
         </div>
 
         <div>
-          <Badge variant="outline" className="text-xs font-bold text-amber-600 border-amber-500/40">
+          <Badge variant="outline" className="text-xs font-bold text-foreground border-border">
             Status: Pending Approval
           </Badge>
           <h2 className="text-xl font-bold text-foreground mt-2">
@@ -61,13 +61,13 @@ export function DealerPendingScreen({ dealer, onRefresh }: PendingProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs text-left space-y-1">
+        <div className="rounded-xl border border-border bg-muted/30 p-3 text-xs text-left space-y-1">
           <span className="font-bold text-foreground flex items-center gap-1.5">
-            <Phone className="h-3.5 w-3.5 text-emerald-600" /> Need Expedited Verification?
+            <Phone className="h-3.5 w-3.5 text-foreground" /> Need Expedited Verification?
           </span>
           <p className="text-[11px] text-muted-foreground">
             Contact the Administrator Helpdesk at{' '}
-            <a href="tel:+919848012345" className="font-mono font-bold text-emerald-600 underline">
+            <a href="tel:+919848012345" className="font-mono font-bold text-foreground underline">
               +91 98480 12345
             </a>{' '}
             with your trade details.

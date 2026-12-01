@@ -94,7 +94,7 @@ export function CustomerPreferencesClient() {
       {customer && (
         <div className="space-y-4">
           {savedMessage && (
-            <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-center gap-2 rounded-2xl border border-border bg-muted/50 p-3.5 text-xs text-foreground">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{savedMessage}</span>
             </div>

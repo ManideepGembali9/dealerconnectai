@@ -279,44 +279,44 @@ export function AdminDealerProductsReview() {
           <Package className="h-5 w-5 text-muted-foreground" />
         </Card>
 
-        <Card className="p-3.5 border-amber-500/30 bg-amber-500/5 flex items-center justify-between">
+        <Card className="p-3.5 border-border bg-muted flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 uppercase flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-foreground uppercase flex items-center gap-1">
               <Clock className="h-3 w-3" /> Pending
             </span>
-            <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{counts.pending}</p>
+            <p className="text-2xl font-black text-foreground mt-0.5">{counts.pending}</p>
           </div>
-          <AlertTriangle className="h-5 w-5 text-amber-600" />
+          <AlertTriangle className="h-5 w-5 text-foreground" />
         </Card>
 
-        <Card className="p-3.5 border-blue-500/30 bg-blue-500/5 flex items-center justify-between">
+        <Card className="p-3.5 border-border bg-muted flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 uppercase flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-foreground uppercase flex items-center gap-1">
               <HelpCircle className="h-3 w-3" /> Info Needed
             </span>
-            <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5">{counts.infoRequested}</p>
+            <p className="text-2xl font-black text-foreground mt-0.5">{counts.infoRequested}</p>
           </div>
-          <HelpCircle className="h-5 w-5 text-blue-600" />
+          <HelpCircle className="h-5 w-5 text-foreground" />
         </Card>
 
-        <Card className="p-3.5 border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
+        <Card className="p-3.5 border-border bg-muted flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-foreground uppercase flex items-center gap-1">
               <CheckCircle2 className="h-3 w-3" /> Approved
             </span>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{counts.approved}</p>
+            <p className="text-2xl font-black text-foreground mt-0.5">{counts.approved}</p>
           </div>
-          <ShieldCheck className="h-5 w-5 text-emerald-600" />
+          <ShieldCheck className="h-5 w-5 text-foreground" />
         </Card>
 
-        <Card className="p-3.5 border-rose-500/30 bg-rose-500/5 flex items-center justify-between col-span-2 sm:col-span-1">
+        <Card className="p-3.5 border-border bg-muted flex items-center justify-between col-span-2 sm:col-span-1">
           <div>
-            <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400 uppercase flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-foreground uppercase flex items-center gap-1">
               <XCircle className="h-3 w-3" /> Rejected
             </span>
-            <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">{counts.rejected}</p>
+            <p className="text-2xl font-black text-foreground mt-0.5">{counts.rejected}</p>
           </div>
-          <XCircle className="h-5 w-5 text-rose-600" />
+          <XCircle className="h-5 w-5 text-foreground" />
         </Card>
       </div>
 
@@ -432,7 +432,7 @@ export function AdminDealerProductsReview() {
                     <Button
                       size="sm"
                       onClick={() => handleApprove(p)}
-                      className="flex-1 h-8 text-xs font-bold bg-emerald-600 text-white rounded-lg"
+                      className="flex-1 h-8 text-xs font-bold bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black rounded-lg"
                     >
                       Approve
                     </Button>
@@ -558,13 +558,13 @@ export function AdminDealerProductsReview() {
 
                       <td className="px-4 py-3.5">
                         {mod === 'pending' && (
-                          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[10px] gap-1 font-semibold">
+                          <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
                             <Clock className="h-3 w-3" /> Pending Review
                           </Badge>
                         )}
                         {mod === 'flagged' && (
                           <div className="space-y-1">
-                            <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 text-[10px] gap-1 font-semibold">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
                               <HelpCircle className="h-3 w-3" /> Info Requested
                             </Badge>
                             {p.admin_info_request && (
@@ -575,13 +575,13 @@ export function AdminDealerProductsReview() {
                           </div>
                         )}
                         {mod === 'approved' && (
-                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] gap-1 font-semibold">
+                          <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
                             <CheckCircle2 className="h-3 w-3" /> Approved &amp; Live
                           </Badge>
                         )}
                         {mod === 'rejected' && (
                           <div className="space-y-1">
-                            <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30 text-[10px] gap-1 font-semibold">
+                            <Badge className="bg-muted text-foreground border-border text-[10px] gap-1 font-semibold">
                               <XCircle className="h-3 w-3" /> Rejected
                             </Badge>
                             {(p.rejection_reason || p.specifications?.['Rejection Reason']) && (
@@ -610,7 +610,7 @@ export function AdminDealerProductsReview() {
                           {mod !== 'approved' && (
                             <Button
                               size="sm"
-                              className="h-8 px-2.5 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                              className="h-8 px-2.5 text-[11px] font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                               onClick={() => handleApprove(p)}
                             >
                               <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Approve
@@ -694,7 +694,7 @@ export function AdminDealerProductsReview() {
                   </div>
 
                   <div className="pt-2 flex items-baseline gap-2">
-                    <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
+                    <span className="text-xl font-black text-foreground">
                       {formatINR(getEffectivePrice(inspectingProduct.price, inspectingProduct.discount_price))}
                     </span>
                     {inspectingProduct.discount_price && (
@@ -825,7 +825,7 @@ export function AdminDealerProductsReview() {
               {inspectingProduct.moderation_status !== 'approved' && (
                 <Button
                   type="button"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold"
                   onClick={() => handleApprove(inspectingProduct)}
                 >
                   <CheckCircle2 className="mr-1.5 h-4 w-4" /> Approve &amp; Publish
@@ -842,7 +842,7 @@ export function AdminDealerProductsReview() {
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <HelpCircle className="h-5 w-5 text-blue-600" /> Request Additional Information
+                <HelpCircle className="h-5 w-5 text-foreground" /> Request Additional Information
               </DialogTitle>
               <DialogDescription className="text-xs">
                 Ask &quot;{infoProduct.submittingDealer?.shop_name || 'the dealer'}&quot; to clarify specs, images, or pricing for &quot;{infoProduct.name}&quot;.

@@ -110,9 +110,9 @@ export function Module11Notifications({ onNavigateTab }: Props) {
               >
                 <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
                   {n.type === 'new_review' || n.type === 'moderation_update' ? (
-                    <Star className="h-4 w-4 text-amber-500" />
+                    <Star className="h-4 w-4 text-foreground" />
                   ) : n.type === 'dealer_application' ? (
-                    <Store className="h-4 w-4 text-emerald-600" />
+                    <Store className="h-4 w-4 text-foreground" />
                   ) : (
                     <MessageSquare className="h-4 w-4 text-primary" />
                   )}

@@ -16,6 +16,12 @@ import { saveDbEnquiry } from '@/lib/firebase-db';
 import { formatINR, getDiscountPercent, getEffectivePrice, timeAgo } from '@/lib/format';
 import { estimateDriveTime, haversineKm } from '@/lib/geo';
 import { useApp } from '@/lib/providers';
+import {
+  buildCustomerLoginUrl,
+  clearPendingCustomerAction,
+  peekPendingCustomerAction,
+  savePendingCustomerAction,
+} from '@/lib/pending-action';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Dealer, Product, Review } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -49,7 +55,7 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 const stockConfig = {
@@ -93,7 +99,24 @@ export function ProductDetailClient({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?.id]);
 
+  const reviewsReqSeqRef = useRef(0);
+
+  const loadReviewsOnly = useCallback(async () => {
+    const seq = ++reviewsReqSeqRef.current;
+    try {
+      const revData = await fetchReviewsForProduct(id);
+      if (seq === reviewsReqSeqRef.current) {
+        setReviews(revData.reviews);
+        setCanReview(revData.canReview);
+        setAlreadyReviewed(revData.alreadyReviewed);
+      }
+    } catch {
+      // ignore background refresh error
+    }
+  }, [id]);
+
   const loadProductData = useCallback(async () => {
+    const seq = ++reviewsReqSeqRef.current;
     try {
       const p = await fetchProductById(id);
       setProduct(p);
@@ -107,9 +130,11 @@ export function ProductDetailClient({ id }: { id: string }) {
         setSimilar(sim);
         setAllVariants(variants);
         setAllApprovedDealers(dealers);
-        setReviews(revData.reviews);
-        setCanReview(revData.canReview);
-        setAlreadyReviewed(revData.alreadyReviewed);
+        if (seq === reviewsReqSeqRef.current) {
+          setReviews(revData.reviews);
+          setCanReview(revData.canReview);
+          setAlreadyReviewed(revData.alreadyReviewed);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -123,18 +148,37 @@ export function ProductDetailClient({ id }: { id: string }) {
     setLoading(true);
     loadProductData();
 
-    const handleSync = () => loadProductData();
-    window.addEventListener('dc-sync-event', handleSync);
-    window.addEventListener('storage', handleSync);
+    const handleStorage = () => loadProductData();
+    window.addEventListener('storage', handleStorage);
     return () => {
-      window.removeEventListener('dc-sync-event', handleSync);
-      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('storage', handleStorage);
     };
   }, [loadProductData]);
 
-  useRealtimeSync(['products', 'dealers', 'reviews', 'enquiries'], loadProductData, {
+  useRealtimeSync(['reviews'], loadReviewsOnly, {
+    debounceMs: 40,
+    onReconnect: loadReviewsOnly,
+  });
+
+  useRealtimeSync(['products', 'dealers', 'enquiries'], loadProductData, {
+    debounceMs: 120,
     onReconnect: loadProductData,
   });
+
+  // Auto-open enquiry dialog if returning from login for a pending enquiry action
+  useEffect(() => {
+    if (!customerAuthenticated || !product) return;
+    const pending = peekPendingCustomerAction();
+    if (pending?.type === 'enquiry' && pending.productId === product.id) {
+      const target =
+        allApprovedDealers.find((d) => d.id === pending.dealerId) || product.dealer || null;
+      if (target) {
+        setEnquiryTargetDealer(target);
+        setEnquiryModalOpen(true);
+        clearPendingCustomerAction();
+      }
+    }
+  }, [customerAuthenticated, product, allApprovedDealers]);
 
   // Compute all available local showrooms with verified inventory & distance
   const availableShops = useMemo(() => {
@@ -508,8 +552,14 @@ export function ProductDetailClient({ id }: { id: string }) {
               <Button
                 size="lg"
                 onClick={() => {
-                  if (!customer) {
-                    router.push(`/customer/login?redirect=/product/${product.id}`);
+                  if (!customerAuthenticated || !customer) {
+                    savePendingCustomerAction({
+                      type: 'cart',
+                      productId: product.id,
+                      quantity: 1,
+                      redirect: `/product/${product.id}`,
+                    });
+                    router.push(buildCustomerLoginUrl(`/product/${product.id}`));
                     return;
                   }
                   const added = addToCart(product, 1);
@@ -519,7 +569,7 @@ export function ProductDetailClient({ id }: { id: string }) {
                     toast.success('Added to your Shopping Cart!');
                   }
                 }}
-                className="w-full h-12 rounded-xl text-sm font-bold shadow-md"
+                className="w-full h-12 rounded-xl text-sm font-bold shadow-xs"
                 disabled={product.stock_status === 'out_of_stock'}
               >
                 <ShoppingCart className="mr-2 h-5 w-5" />
@@ -531,23 +581,62 @@ export function ProductDetailClient({ id }: { id: string }) {
                 variant="outline"
                 onClick={() => {
                   const target = dealer || availableShops[0]?.dealer || null;
-                  if (target) {
-                    setEnquiryTargetDealer(target);
-                    setEnquiryModalOpen(true);
+                  if (!target) return;
+                  if (!customerAuthenticated || !customer) {
+                    savePendingCustomerAction({
+                      type: 'enquiry',
+                      dealerId: target.id,
+                      productId: product.id,
+                      redirect: `/product/${product.id}`,
+                    });
+                    router.push(buildCustomerLoginUrl(`/product/${product.id}`));
+                    return;
                   }
+                  setEnquiryTargetDealer(target);
+                  setEnquiryModalOpen(true);
                 }}
                 disabled={!dealer && availableShops.length === 0}
-                className="w-full h-12 rounded-xl text-sm font-bold border-primary/40 hover:bg-primary/5"
+                className="w-full h-12 rounded-xl text-sm font-bold border-border hover:bg-muted"
               >
-                <MessageCircle className="mr-2 h-5 w-5 text-primary" /> Send Enquiry
+                <MessageCircle className="mr-2 h-5 w-5 text-foreground" /> Send Enquiry
               </Button>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button variant={inWishlist ? 'default' : 'outline'} onClick={() => toggleWishlist(product.id)} className="flex-1 rounded-xl">
+              <Button
+                variant={inWishlist ? 'default' : 'outline'}
+                onClick={() => {
+                  if (!customerAuthenticated) {
+                    savePendingCustomerAction({
+                      type: 'wishlist',
+                      productId: product.id,
+                      redirect: `/product/${product.id}`,
+                    });
+                    router.push(buildCustomerLoginUrl(`/product/${product.id}`));
+                    return;
+                  }
+                  toggleWishlist(product.id);
+                }}
+                className="flex-1 rounded-xl"
+              >
                 <Heart className={cn('mr-1.5 h-4 w-4', inWishlist && 'fill-current')} /> {inWishlist ? 'Saved' : 'Save'}
               </Button>
-              <Button variant={inCompare ? 'default' : 'outline'} onClick={() => toggleCompare(product.id)} className="flex-1 rounded-xl">
+              <Button
+                variant={inCompare ? 'default' : 'outline'}
+                onClick={() => {
+                  if (!customerAuthenticated) {
+                    savePendingCustomerAction({
+                      type: 'compare',
+                      productId: product.id,
+                      redirect: `/product/${product.id}`,
+                    });
+                    router.push(buildCustomerLoginUrl(`/product/${product.id}`));
+                    return;
+                  }
+                  toggleCompare(product.id);
+                }}
+                className="flex-1 rounded-xl"
+              >
                 <Scale className="mr-1.5 h-4 w-4" /> {inCompare ? 'Comparing' : 'Compare'}
               </Button>
               <Button variant="outline" onClick={handleShare} className="rounded-xl"><Share2 className="h-4 w-4" /></Button>
@@ -572,7 +661,7 @@ export function ProductDetailClient({ id }: { id: string }) {
           {/* Find Near Me */}
           <Button
             onClick={() => router.push(`/search?q=${encodeURIComponent(product.name)}&sort=nearest`)}
-            className="mt-3 w-full blue-gradient text-white hover:opacity-90"
+            className="mt-3 w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <MapPin className="mr-2 h-4 w-4" /> Find Near Me
           </Button>
@@ -681,7 +770,7 @@ export function ProductDetailClient({ id }: { id: string }) {
                           </Badge>
                         )}
                         {isCheapest && availableShops.length > 1 && (
-                          <Badge className="bg-emerald-600 text-white font-black text-[10px]">
+                          <Badge className="bg-primary text-primary-foreground font-black text-[10px]">
                             Lowest Showroom Price
                           </Badge>
                         )}
@@ -764,19 +853,20 @@ export function ProductDetailClient({ id }: { id: string }) {
                           <a
                             href={`tel:${d.phone}`}
                             onClick={() => {
+                              if (!customerAuthenticated || !customer) return;
                               saveDbEnquiry({
-                                customer_id: customer?.id ?? null,
-                                customer_email: customer?.email ?? null,
-                                customer_phone: customer?.phone ?? null,
+                                customer_id: customer.id,
+                                customer_email: customer.email,
+                                customer_phone: customer.phone ?? null,
                                 dealer_id: d.id,
                                 dealer_name: d.shop_name,
                                 product_id: product?.id,
                                 product_name: product?.name ?? null,
-                                customer_name: customer?.full_name || 'Direct Phone Caller',
+                                customer_name: customer.full_name || 'Direct Phone Caller',
                                 message: `Called showroom regarding ${product?.name || 'product'}`,
                                 channel: 'call',
                                 status: 'pending',
-                              });
+                              }).catch(() => {});
                             }}
                           >
                             <Phone className="mr-1 h-3.5 w-3.5" /> Call
@@ -797,19 +887,20 @@ export function ProductDetailClient({ id }: { id: string }) {
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={() => {
+                              if (!customerAuthenticated || !customer) return;
                               saveDbEnquiry({
-                                customer_id: customer?.id ?? null,
-                                customer_email: customer?.email ?? null,
-                                customer_phone: customer?.phone ?? null,
+                                customer_id: customer.id,
+                                customer_email: customer.email,
+                                customer_phone: customer.phone ?? null,
                                 dealer_id: d.id,
                                 dealer_name: d.shop_name,
                                 product_id: product?.id,
                                 product_name: product?.name ?? null,
-                                customer_name: customer?.full_name || 'WhatsApp Customer',
+                                customer_name: customer.full_name || 'WhatsApp Customer',
                                 message: `WhatsApp chat initiated regarding ${product?.name || 'product'}`,
                                 channel: 'whatsapp',
                                 status: 'pending',
-                              });
+                              }).catch(() => {});
                             }}
                           >
                             <MessageCircle className="mr-1 h-3.5 w-3.5" /> WhatsApp
@@ -838,6 +929,16 @@ export function ProductDetailClient({ id }: { id: string }) {
                       <Button
                         size="sm"
                         onClick={() => {
+                          if (!customerAuthenticated || !customer) {
+                            savePendingCustomerAction({
+                              type: 'enquiry',
+                              dealerId: d.id,
+                              productId: product.id,
+                              redirect: `/product/${product.id}`,
+                            });
+                            router.push(buildCustomerLoginUrl(`/product/${product.id}`));
+                            return;
+                          }
                           setEnquiryTargetDealer(d);
                           setEnquiryModalOpen(true);
                         }}
@@ -1055,7 +1156,7 @@ export function ProductDetailClient({ id }: { id: string }) {
                           className={cn(
                             'rounded-lg border px-3 py-2 text-xs font-medium',
                             reviewFeedback.type === 'success'
-                              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                              ? 'border-border bg-muted/50 text-foreground'
                               : 'border-destructive/30 bg-destructive/10 text-destructive'
                           )}
                         >
@@ -1111,7 +1212,7 @@ export function ProductDetailClient({ id }: { id: string }) {
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <p className="text-sm font-medium">{rev.customer_name}</p>
                                 {rev.is_verified_interaction && (
-                                  <Badge variant="outline" className="text-[10px] gap-1 text-emerald-600 border-emerald-500/30">
+                                  <Badge variant="outline" className="text-[10px] gap-1 text-foreground border-border">
                                     <ShieldCheck className="h-3 w-3" /> Verified Buyer
                                   </Badge>
                                 )}
@@ -1182,8 +1283,8 @@ export function ProductDetailClient({ id }: { id: string }) {
                         )}
 
                         {rev.dealer_response && (
-                          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
-                            <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                          <div className="rounded-xl border border-border bg-muted/40 p-3">
+                            <p className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                               <MessageSquareReply className="h-3.5 w-3.5" />
                               Response from {rev.responded_by || dealer?.shop_name || 'Dealer'}
                             </p>

@@ -376,7 +376,7 @@ export function DealerCatalogClient({
   if (loading) {
     return (
       <div className="flex justify-center py-16">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        <Loader2 className="h-8 w-8 animate-spin text-foreground" />
       </div>
     );
   }
@@ -389,7 +389,7 @@ export function DealerCatalogClient({
           className={cn(
             'rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2',
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           )}
         >
@@ -410,7 +410,7 @@ export function DealerCatalogClient({
       <Tabs value={mode} onValueChange={(v) => setMode(v as 'catalogue' | 'request')}>
         <TabsList className="grid w-full max-w-xl grid-cols-2 h-10 p-1 bg-muted/60">
           <TabsTrigger value="catalogue" className="text-xs font-bold gap-1.5">
-            <ShoppingCart className="h-3.5 w-3.5 text-emerald-600" /> Add Products from Catalogue ({catalog.length})
+            <ShoppingCart className="h-3.5 w-3.5 text-foreground" /> Add Products from Catalogue ({catalog.length})
           </TabsTrigger>
           <TabsTrigger value="request" className="text-xs font-bold gap-1.5">
             <FilePlus2 className="h-3.5 w-3.5 text-primary" /> Request New Product
@@ -419,10 +419,10 @@ export function DealerCatalogClient({
 
         {/* TAB 1: ADD PRODUCTS FROM CATALOGUE */}
         <TabsContent value="catalogue" className="mt-4 space-y-4">
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="rounded-xl border border-border bg-muted p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                <ShieldCheck className="h-5 w-5 text-foreground" />
                 <h3 className="font-bold text-sm sm:text-base text-foreground">
                   Add Products from Catalogue
                 </h3>
@@ -477,7 +477,7 @@ export function DealerCatalogClient({
               className={cn(
                 'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                 filterCategory === 'all'
-                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  ? 'border-border bg-neutral-900 dark:bg-neutral-100 text-white'
                   : 'border-border/60 hover:bg-muted/50'
               )}
             >
@@ -491,7 +491,7 @@ export function DealerCatalogClient({
                 className={cn(
                   'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                   filterCategory === c.id
-                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    ? 'border-border bg-neutral-900 dark:bg-neutral-100 text-white'
                     : 'border-border/60 hover:bg-muted/50'
                 )}
               >
@@ -515,7 +515,7 @@ export function DealerCatalogClient({
                   if (search.trim()) setReqName(search.trim());
                   setMode('request');
                 }}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white text-xs font-bold"
               >
                 <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Request New Product
               </Button>
@@ -532,7 +532,7 @@ export function DealerCatalogClient({
                     className={cn(
                       'p-3.5 flex flex-col justify-between gap-3 border transition-all',
                       owned
-                        ? 'border-emerald-500/40 bg-emerald-500/5'
+                        ? 'border-border bg-muted'
                         : 'border-border/80 hover:border-primary/40'
                     )}
                   >
@@ -565,7 +565,7 @@ export function DealerCatalogClient({
                             {product.category?.name || 'General'}
                           </Badge>
                         </div>
-                        <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        <p className="text-xs font-bold text-foreground">
                           Ref Price: {formatINR(getEffectivePrice(product.price, product.discount_price))}
                         </p>
                       </div>
@@ -598,10 +598,10 @@ export function DealerCatalogClient({
                           className={cn(
                             'text-[10px] font-bold gap-1',
                             owned.moderation_status === 'approved'
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                              ? 'bg-muted text-foreground border-border'
                               : owned.moderation_status === 'rejected'
-                                ? 'bg-rose-500/15 text-rose-700 border-rose-500/30'
-                                : 'bg-amber-500/15 text-amber-700 border-amber-500/30'
+                                ? 'bg-muted text-foreground border-border'
+                                : 'bg-muted text-foreground border-border'
                           )}
                         >
                           {owned.moderation_status === 'approved' ? (
@@ -616,7 +616,7 @@ export function DealerCatalogClient({
                           type="button"
                           size="sm"
                           onClick={() => openAddDialog(product)}
-                          className="h-8 px-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                          className="h-8 px-3 text-xs font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                         >
                           <Plus className="h-3.5 w-3.5 mr-1" /> Add to My Shop
                         </Button>
@@ -635,13 +635,13 @@ export function DealerCatalogClient({
             <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-3">
               <div>
                 <h3 className="text-base font-black text-foreground flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-emerald-600" /> Request / Submit New Product
+                  <Sparkles className="h-4 w-4 text-foreground" /> Request / Submit New Product
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Submit a custom showroom product not listed in the Master Catalogue. Submissions enter Pending Approval until reviewed by an Admin.
                 </p>
               </div>
-              <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px] shrink-0">
+              <Badge className="bg-muted text-foreground border-border text-[10px] shrink-0">
                 Requires Admin Approval
               </Badge>
             </div>
@@ -687,7 +687,7 @@ export function DealerCatalogClient({
                           {b.name}
                         </SelectItem>
                       ))}
-                      <SelectItem value="__custom__" className="text-xs font-semibold text-emerald-600">
+                      <SelectItem value="__custom__" className="text-xs font-semibold text-foreground">
                         + Other / Enter Brand Name
                       </SelectItem>
                     </SelectContent>
@@ -811,7 +811,7 @@ export function DealerCatalogClient({
                     type="checkbox"
                     checked={reqDelivery}
                     onChange={(e) => setReqDelivery(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-emerald-600"
+                    className="h-4 w-4 rounded border-border text-foreground"
                   />
                   Home Delivery Available
                 </label>
@@ -820,7 +820,7 @@ export function DealerCatalogClient({
                     type="checkbox"
                     checked={reqPickup}
                     onChange={(e) => setReqPickup(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-emerald-600"
+                    className="h-4 w-4 rounded border-border text-foreground"
                   />
                   Showroom Pickup Available
                 </label>
@@ -830,7 +830,7 @@ export function DealerCatalogClient({
                 <Button
                   type="submit"
                   disabled={submittingCustom}
-                  className="h-10 px-5 font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="h-10 px-5 font-bold bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white"
                 >
                   {submittingCustom ? (
                     <>
@@ -917,7 +917,7 @@ export function DealerCatalogClient({
                 <Button
                   type="button"
                   onClick={() => openAddDialog(previewProduct)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold"
                 >
                   <Plus className="h-3.5 w-3.5 mr-1" /> Add to My Shop
                 </Button>
@@ -933,7 +933,7 @@ export function DealerCatalogClient({
           <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base font-black">
-                <Tag className="h-4 w-4 text-emerald-600" /> Add to My Shop
+                <Tag className="h-4 w-4 text-foreground" /> Add to My Shop
               </DialogTitle>
               <DialogDescription className="text-xs">
                 Set your showroom selling price and initial stock for &quot;{addTarget.name}&quot;. It will be submitted for Admin approval.
@@ -984,7 +984,7 @@ export function DealerCatalogClient({
                     type="checkbox"
                     checked={addDelivery}
                     onChange={(e) => setAddDelivery(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-emerald-600"
+                    className="h-4 w-4 rounded border-border text-foreground"
                   />
                   Home Delivery
                 </label>
@@ -993,7 +993,7 @@ export function DealerCatalogClient({
                     type="checkbox"
                     checked={addPickup}
                     onChange={(e) => setAddPickup(e.target.checked)}
-                    className="h-4 w-4 rounded border-border text-emerald-600"
+                    className="h-4 w-4 rounded border-border text-foreground"
                   />
                   Store Pickup
                 </label>
@@ -1006,7 +1006,7 @@ export function DealerCatalogClient({
                 <Button
                   type="submit"
                   disabled={submittingCatalogue}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  className="bg-black hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 dark:text-black text-white font-bold"
                 >
                   {submittingCatalogue ? (
                     <>

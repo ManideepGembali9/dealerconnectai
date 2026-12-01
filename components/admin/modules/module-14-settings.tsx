@@ -143,7 +143,7 @@ export function Module14Settings() {
             <h3 className="text-sm font-bold flex items-center gap-2">
               <Shield className="h-4 w-4 text-primary" /> Super Admin Account
             </h3>
-            <Badge variant="outline" className="text-[10px] font-semibold text-emerald-600">
+            <Badge variant="outline" className="text-[10px] font-semibold text-foreground">
               Active Root Access
             </Badge>
           </div>
@@ -198,7 +198,7 @@ export function Module14Settings() {
             {pwFeedback && (
               <div
                 className={`rounded-lg border px-3 py-2 text-xs font-semibold ${pwFeedback.type === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  ? 'border-border bg-muted text-foreground'
                   : 'border-destructive/30 bg-destructive/10 text-destructive'
                   }`}
               >
@@ -208,7 +208,7 @@ export function Module14Settings() {
             {pwFeedback && (
               <div
                 className={`rounded-lg border px-3 py-2 text-xs font-semibold ${pwFeedback.type === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  ? 'border-border bg-muted text-foreground'
                   : 'border-destructive/30 bg-destructive/10 text-destructive'
                   }`}
               >
@@ -277,7 +277,7 @@ export function Module14Settings() {
           {settingsFeedback && (
             <div
               className={`rounded-lg border px-3 py-2 text-xs font-semibold ${settingsFeedback.type === 'success'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                ? 'border-border bg-muted text-foreground'
                 : 'border-destructive/30 bg-destructive/10 text-destructive'
                 }`}
             >
@@ -287,7 +287,7 @@ export function Module14Settings() {
           {settingsFeedback && (
             <div
               className={`rounded-lg border px-3 py-2 text-xs font-semibold ${settingsFeedback.type === 'success'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                ? 'border-border bg-muted text-foreground'
                 : 'border-destructive/30 bg-destructive/10 text-destructive'
                 }`}
             >

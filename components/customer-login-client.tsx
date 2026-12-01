@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CustomerGoogleAuthButton } from '@/components/customer-google-auth';
 import { useAuth } from '@/lib/auth';
-import { AlertCircle, Loader2, Lock, LogIn, Mail, User } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -27,8 +27,10 @@ export function CustomerLoginClient() {
   const { signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [redirectParam, setRedirectParam] = useState<string>('');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -37,6 +39,8 @@ export function CustomerLoginClient() {
     if (errCode && GOOGLE_ERROR_MESSAGES[errCode]) {
       setError(GOOGLE_ERROR_MESSAGES[errCode]);
     }
+    const r = params.get('redirect');
+    if (r) setRedirectParam(r);
   }, []);
 
   const getRedirectPath = () => {
@@ -59,10 +63,19 @@ export function CustomerLoginClient() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!email.trim() || !password) return;
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const { error: sErr } = await signIn(email, password, 'customer');
+      const { error: sErr } = await signIn(cleanEmail, password, 'customer');
       if (sErr) {
         setError(sErr);
       } else {
@@ -75,93 +88,130 @@ export function CustomerLoginClient() {
     }
   };
 
+  const signupHref = redirectParam
+    ? `/customer/signup?redirect=${encodeURIComponent(redirectParam)}`
+    : '/customer/signup';
+
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col items-center justify-center px-3 sm:px-4 py-8 pb-32 sm:pb-16 touch-pan-y scrollbar-hide">
-      <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground shadow-lg shadow-primary/20">
-          <User className="h-7 w-7" />
+    <div className="min-h-[calc(100dvh-5rem)] bg-background text-foreground flex flex-col justify-center px-4 py-6 pb-28 sm:pb-12">
+      <div className="mx-auto w-full max-w-md space-y-5">
+        {/* Clean Centered Header */}
+        <div className="text-center space-y-2">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-black text-white dark:bg-white dark:text-black shadow-xs">
+            <User className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-bold tracking-tight text-foreground">My Profile</p>
         </div>
-        <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Customer Login</h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">Sign in to save products, track enquiries, and compare nearby dealer prices</p>
+
+        {/* Auth Card */}
+        <Card className="w-full rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="text-center space-y-1">
+            <h1 className="text-xl font-black tracking-tight text-foreground">Welcome Back</h1>
+            <p className="text-xs text-muted-foreground">
+              Sign in to discover and shop from nearby stores.
+            </p>
+          </div>
+
+          {/* Two Tabs: Sign In | Create Account */}
+          <div className="grid grid-cols-2 rounded-xl bg-muted p-1 border border-border">
+            <div className="rounded-lg bg-card py-2 text-center text-xs font-bold text-foreground shadow-xs">
+              Sign In
+            </div>
+            <Link
+              href={signupHref}
+              className="rounded-lg py-2 text-center text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Create Account
+            </Link>
+          </div>
+
+          {error && (
+            <div className="flex items-start gap-2 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs font-medium text-foreground">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-foreground" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div>
+              <Label htmlFor="email" className="mb-1.5 block text-xs font-bold text-foreground">
+                Email Address
+              </Label>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your email address"
+                  className="h-11 pl-10 text-sm rounded-xl border-border"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <Label htmlFor="password" className="text-xs font-bold text-foreground">
+                  Password
+                </Label>
+                <Link
+                  href="/customer/forgot-password"
+                  className="text-xs font-semibold text-foreground hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="h-11 pl-10 pr-10 text-sm rounded-xl border-border"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full h-11 rounded-xl bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90 font-bold text-sm"
+            >
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {loading ? 'Signing In...' : 'Sign In'}
+            </Button>
+          </form>
+
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-[11px] uppercase">
+              <span className="bg-card px-2.5 text-muted-foreground font-semibold">OR</span>
+            </div>
+          </div>
+
+          <CustomerGoogleAuthButton
+            redirectTo={getRedirectPath()}
+            disabled={loading}
+            autoOpenFromQuery
+            onError={setError}
+          />
+        </Card>
       </div>
-
-      <Card className="w-full p-5 sm:p-7 rounded-3xl border border-border/80 shadow-2xl backdrop-blur touch-pan-y">
-        {error && (
-          <div className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <Label htmlFor="email" className="mb-1.5 block text-xs font-bold text-foreground">Email or Mobile Number</Label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="email"
-                type="text"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl"
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="password" className="mb-1.5 block text-xs font-bold text-foreground">Password</Label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="h-11 sm:h-12 pl-10 text-base sm:text-sm rounded-xl"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Link href="/customer/forgot-password" className="text-xs font-bold text-primary hover:underline">
-              Forgot Password?
-            </Link>
-          </div>
-
-          <Button type="submit" className="w-full h-11 sm:h-12 rounded-xl font-bold text-xs sm:text-sm shadow-md" disabled={loading}>
-            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
-            {loading ? 'Signing in...' : 'Sign In as Customer'}
-          </Button>
-        </form>
-
-        <div className="relative my-4">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-border" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground font-semibold">Or continue with</span>
-          </div>
-        </div>
-
-        <CustomerGoogleAuthButton
-          redirectTo={getRedirectPath()}
-          disabled={loading}
-          autoOpenFromQuery
-          onError={setError}
-        />
-
-        <div className="mt-4 text-center">
-          <p className="text-sm text-muted-foreground">
-            Don&apos;t have an account?{' '}
-            <Link href="/customer/signup" className="font-medium text-primary hover:underline">
-              Create Customer Account
-            </Link>
-          </p>
-        </div>
-      </Card>
     </div>
   );
 }

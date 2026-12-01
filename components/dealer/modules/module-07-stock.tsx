@@ -73,7 +73,7 @@ export function Module07DealerStock({ dealer, products, onRefreshProducts }: Mod
       {/* Header */}
       <div>
         <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
-          <CheckCircle2 className="h-7 w-7 text-emerald-600" /> Stock & Availability Control
+          <CheckCircle2 className="h-7 w-7 text-foreground" /> Stock & Availability Control
         </h1>
         <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
           Quickly switch product availability between In Stock, Limited, Out of Stock, or Temporarily Unavailable
@@ -84,7 +84,7 @@ export function Module07DealerStock({ dealer, products, onRefreshProducts }: Mod
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 ${
             feedback.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              ? 'border-border bg-muted text-foreground'
               : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
@@ -218,7 +218,7 @@ export function Module07DealerStock({ dealer, products, onRefreshProducts }: Mod
                         onClick={() => handleStatusChange(p, 'in_stock')}
                         className={`h-7 px-2.5 text-[10px] font-semibold ${
                           p.stock_status === 'in_stock'
-                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-black hover:bg-neutral-800 dark:hover:bg-neutral-200'
                             : ''
                         }`}
                       >
@@ -229,7 +229,7 @@ export function Module07DealerStock({ dealer, products, onRefreshProducts }: Mod
                         variant={p.stock_status === 'limited' ? 'default' : 'outline'}
                         disabled={updatingId === p.id}
                         onClick={() => handleStatusChange(p, 'limited')}
-                        className="h-7 px-2.5 text-[10px] font-semibold text-amber-600"
+                        className="h-7 px-2.5 text-[10px] font-semibold text-foreground"
                       >
                         ⚠ Limited Stock
                       </Button>

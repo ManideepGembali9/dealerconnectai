@@ -36,7 +36,7 @@ import {
   XAxis,YAxis
 } from 'recharts';
 
-const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#6366f1'];
+const PIE_COLORS = ['#171717', '#404040', '#737373', '#a3a3a3', '#525252', '#262626'];
 
 type Module01Props = {
   dealers: Dealer[];
@@ -154,7 +154,7 @@ export function Module01Dashboard({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="flex h-2.5 w-2.5 rounded-full bg-neutral-900 dark:bg-neutral-100 animate-pulse" />
             <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
               Platform Control Dashboard
             </h1>
@@ -206,23 +206,23 @@ export function Module01Dashboard({
           <div className="mt-1 text-[10px] text-muted-foreground">Registered users</div>
         </Card>
 
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-emerald-500/50">
+        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-semibold">Approved Shops</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+            <CheckCircle2 className="h-4 w-4 text-foreground" />
           </div>
-          <div className="mt-2 text-xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+          <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {stats.approvedDealers}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground">Active dealers</div>
         </Card>
 
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-amber-500/50">
+        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-semibold">Pending Review</span>
-            <Clock className="h-4 w-4 text-amber-500" />
+            <Clock className="h-4 w-4 text-foreground" />
           </div>
-          <div className="mt-2 text-xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
+          <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {stats.pendingDealers}
           </div>
           <div className="mt-1 text-[10px] text-muted-foreground">Awaiting approval</div>
@@ -250,15 +250,15 @@ export function Module01Dashboard({
           <div className="mt-1 text-[10px] text-muted-foreground">Across 8 groups</div>
         </Card>
 
-        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-emerald-500/50">
+        <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-border">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-[11px] font-semibold">In Stock</span>
-            <Sparkles className="h-4 w-4 text-emerald-500" />
+            <Sparkles className="h-4 w-4 text-foreground" />
           </div>
           <div className="mt-2 text-xl font-bold tracking-tight text-foreground">
             {stats.inStock}
           </div>
-          <div className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-400">Available live</div>
+          <div className="mt-1 text-[10px] text-foreground">Available live</div>
         </Card>
 
         <Card className="p-3.5 border-border/80 shadow-sm transition-all hover:border-destructive/50">
@@ -376,7 +376,7 @@ export function Module01Dashboard({
                   type="monotone"
                   dataKey="searches"
                   name="Searches"
-                  stroke="#3b82f6"
+                  stroke="#171717"
                   strokeWidth={2.5}
                   dot={{ r: 4 }}
                 />
@@ -384,7 +384,7 @@ export function Module01Dashboard({
                   type="monotone"
                   dataKey="locations"
                   name="Unique PINs"
-                  stroke="#10b981"
+                  stroke="#737373"
                   strokeWidth={2}
                   strokeDasharray="4 4"
                 />
