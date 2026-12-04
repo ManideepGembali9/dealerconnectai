@@ -1,12 +1,11 @@
 'use client';
 
 import { Badge } from '@/components/ui/badge';
-import { DealerReviewsPanel } from '@/components/dealer/dealer-reviews-panel';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { formatCompact,formatINR,getEffectivePrice,timeAgo } from '@/lib/format';
-import type { Dealer, Enquiry, Notification, Product, Review } from '@/lib/types';
+import type { Dealer, Enquiry, Notification, Product } from '@/lib/types';
 import {
   ArrowUpRight,
   Bell,
@@ -28,20 +27,16 @@ type Module01Props = {
   dealer: Dealer;
   products: Product[];
   enquiries: Enquiry[];
-  reviews: Review[];
   notifications?: Notification[];
   onNavigateTab: (tabId: string) => void;
-  onRefreshReviews?: () => Promise<void>;
 };
 
 export function Module01DealerDashboard({
   dealer,
   products,
   enquiries,
-  reviews,
   notifications = [],
   onNavigateTab,
-  onRefreshReviews,
 }: Module01Props) {
   const stats = useMemo(() => {
     const totalListed = products.length;
@@ -132,7 +127,7 @@ export function Module01DealerDashboard({
             </h1>
           </div>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Merchant Console • {dealer.city}, PIN: {dealer.pin_code} • Rating: {dealer.rating.toFixed(1)} ★
+            Merchant Console • {dealer.city}, PIN: {dealer.pin_code}
           </p>
         </div>
 
@@ -470,14 +465,6 @@ export function Module01DealerDashboard({
           )}
         </div>
       </Card>
-
-      {/* Customer Reviews (Products & Shop) */}
-      <DealerReviewsPanel
-        dealer={dealer}
-        reviews={reviews}
-        products={products}
-        onRefreshReviews={onRefreshReviews}
-      />
     </div>
   );
 }

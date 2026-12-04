@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPortalAuthContext, unauthorizedResponse } from '@/lib/server-auth';
+import { getResolvedPortalAuth, unauthorizedResponse } from '@/lib/server-auth';
 import {
   createNotificationInState,
   mutateServerDb,
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
-  const auth = getPortalAuthContext(request);
+  const auth = await getResolvedPortalAuth(request);
   const { searchParams } = new URL(request.url);
   const scope = searchParams.get('scope');
   const requestedDealerId = searchParams.get('dealerId');
@@ -85,7 +85,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
     const body = await request.json();
 
     const dealerId = typeof body?.dealer_id === 'string' ? body.dealer_id.trim() : '';
@@ -251,7 +251,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
     if (!auth.admin && !auth.dealer && !auth.customer) {
       return unauthorizedResponse('Authentication required', 401);
     }

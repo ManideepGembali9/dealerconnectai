@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getPortalAuthContext } from '@/lib/server-auth';
+import { getResolvedPortalAuth } from '@/lib/server-auth';
 import { getServerDb, toPublicCustomerProfile } from '@/lib/server-db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
-  const auth = getPortalAuthContext(request);
+  const auth = await getResolvedPortalAuth(request);
   const db = getServerDb();
 
   const isAdmin = Boolean(auth.admin);

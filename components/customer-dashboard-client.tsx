@@ -1,13 +1,12 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useAuth } from '@/lib/auth';
 import { getDbEnquiries } from '@/lib/firebase-db';
 import { formatINR,getEffectivePrice,timeAgo } from '@/lib/format';
 import { supabase,type Dealer,type Product } from '@/lib/supabase';
-import { Heart,MapPin,MessageSquare,Search,Sparkles,Star,Store,TrendingUp } from 'lucide-react';
+import { Heart,MapPin,MessageSquare,Search,Sparkles,Store,TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect,useState } from 'react';
@@ -84,7 +83,6 @@ export function CustomerDashboardClient() {
     { label: 'Favorite Dealers', value: stats.dealers, icon: Store, color: 'text-foreground', href: '/profile' },
     { label: 'Recent Searches', value: stats.searches, icon: Search, color: 'text-foreground', href: '/customer/search-history' },
     { label: 'Active Enquiries', value: stats.enquiries, icon: MessageSquare, color: 'text-foreground', href: '/customer/enquiries' },
-    { label: 'My Reviews', value: 'Manage', icon: Star, color: 'text-foreground', href: '/customer/reviews' },
   ];
 
   return (
@@ -173,7 +171,6 @@ export function CustomerDashboardClient() {
                     <p className="truncate text-sm font-medium">{d.shop_name}</p>
                     <p className="text-xs text-muted-foreground">{d.city}, {d.state}</p>
                   </div>
-                  <Badge variant="secondary" className="text-xs"><Star className="mr-1 h-3 w-3" />{d.rating.toFixed(1)}</Badge>
                 </Link>
               ))}
             </div>

@@ -11,14 +11,7 @@ import {
 import type { Dealer, CustomerProfile } from './types';
 import { apiSync } from './api-sync';
 import { getDbDealers, saveDbDealer } from './firebase-db';
-import { supabase } from './supabase';
-
-export type GoogleAccountInput = {
-  email: string;
-  full_name?: string;
-  avatar_url?: string | null;
-  google_sub?: string;
-};
+import { createSupabaseBrowserClient, isSupabaseConfigured } from './supabase/client';
 
 export type UserRole = 'customer' | 'dealer' | 'admin';
 
@@ -96,19 +89,21 @@ type AuthContextType = {
     fullName: string,
     phone: string,
     pinCode: string
-  ) => Promise<{ error: string | null }>;
-  signInWithGoogle: (
-    account?: GoogleAccountInput
   ) => Promise<{
+    error: string | null;
+    requiresEmailConfirmation?: boolean;
+    message?: string;
+  }>;
+  signInWithGoogle: () => Promise<{
     error: string | null;
     isNewCustomer?: boolean;
     profile?: CustomerProfile;
   }>;
   sendOtp: (
     identifier: string,
-    channel?: 'email' | 'sms' | 'whatsapp',
+    channel?: 'email',
     portal?: 'customer' | 'dealer',
-    purpose?: 'recovery' | 'email_verification'
+    purpose?: 'recovery'
   ) => Promise<{ otp: string; error: string | null; message?: string; masked?: string }>;
   resetPasswordWithOtp: (
     identifier: string,
@@ -199,63 +194,11 @@ function notifyCustomerAuthChanged(profile: CustomerProfile | null): void {
   } catch { }
 }
 
-function deriveCustomerNameFromEmail(email: string): string {
-  return (
-    email
-      .split('@')[0]
-      .replace(/[._-]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .replace(/\b\w/g, (c) => c.toUpperCase()) || 'Customer'
-  );
-}
-
-export function buildGoogleAvatarDataUri(displayName: string, email: string): string {
-  const words = (displayName || deriveCustomerNameFromEmail(email))
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  const initials =
-    words.length >= 2
-      ? `${words[0][0]}${words[1][0]}`.toUpperCase()
-      : (words[0]?.slice(0, 2) || 'G').toUpperCase();
-  const palette = ['#1a73e8', '#0f9d58', '#d93025', '#f29900', '#7b1fa2', '#111827'];
-  let hash = 0;
-  for (let i = 0; i < email.length; i++) {
-    hash = (hash * 31 + email.charCodeAt(i)) >>> 0;
-  }
-  const bg = palette[hash % palette.length];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><rect width="128" height="128" rx="64" fill="${bg}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,sans-serif" font-size="48" font-weight="700">${initials}</text></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
-function loadCustomerRegistry(): CustomerProfile[] {
-  const parsed = safeJsonParse<CustomerProfile[]>(
-    localStorage.getItem('dc-customers-registry')
-  );
-  return Array.isArray(parsed) ? parsed : [];
-}
-
-async function saveDeduplicatedCustomerRecord(profile: CustomerProfile): Promise<void> {
-  const lowerEmail = profile.email.toLowerCase().trim();
-  const normalized: CustomerProfile = {
-    ...profile,
-    email: lowerEmail,
-  };
-
+function clearStoredCustomerSession(): void {
   try {
-    const registry = loadCustomerRegistry();
-    const filtered = registry.filter(
-      (u) =>
-        u.id !== normalized.id &&
-        (typeof u.email !== 'string' || u.email.toLowerCase().trim() !== lowerEmail)
-    );
-    filtered.push(normalized);
-    localStorage.setItem('dc-customers-registry', JSON.stringify(filtered));
-  } catch { }
-
-  try {
-    await supabase.from('customers').upsert(normalized);
+    localStorage.removeItem(STORAGE_KEYS.customerSession);
+    localStorage.removeItem(STORAGE_KEYS.legacyCustomer);
+    localStorage.removeItem('dc-customers-registry');
   } catch { }
 }
 
@@ -327,14 +270,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const restoreCustomerSlice = useCallback(async () => {
-    const localCust = readStoredCustomer();
-    setCustomer(localCust);
+    const cachedCust = readStoredCustomer();
+    if (cachedCust) {
+      setCustomer(cachedCust);
+    }
     try {
       const { customer: remoteCust } = await apiSync.fetchCurrentCustomer();
       if (remoteCust) {
-        if ((remoteCust.preferences as any)?.account_status === 'suspended') {
-          localStorage.removeItem(STORAGE_KEYS.customerSession);
-          localStorage.removeItem(STORAGE_KEYS.legacyCustomer);
+        if ((remoteCust.preferences as Record<string, unknown>)?.account_status === 'suspended') {
+          clearStoredCustomerSession();
+          if (isSupabaseConfigured()) {
+            await createSupabaseBrowserClient().auth.signOut().catch(() => {});
+          }
           setCustomer(null);
           notifyCustomerAuthChanged(null);
           return;
@@ -342,9 +289,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         persistCustomerSession(remoteCust);
         setCustomer(remoteCust);
         notifyCustomerAuthChanged(remoteCust);
+        return;
       }
+      clearStoredCustomerSession();
+      setCustomer(null);
+      notifyCustomerAuthChanged(null);
     } catch {
-      // keep local snapshot when unauthenticated or offline
+      clearStoredCustomerSession();
+      setCustomer(null);
+      notifyCustomerAuthChanged(null);
     }
   }, []);
 
@@ -429,7 +382,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+
+    let authSubscription: { unsubscribe: () => void } | null = null;
+    if (isSupabaseConfigured()) {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const { data } = supabase.auth.onAuthStateChange((event) => {
+          if (
+            event === 'SIGNED_IN' ||
+            event === 'SIGNED_OUT' ||
+            event === 'TOKEN_REFRESHED' ||
+            event === 'USER_UPDATED'
+          ) {
+            void restoreCustomerSlice();
+          }
+        });
+        authSubscription = data.subscription;
+      } catch {
+        // ignore client listener init issues when unconfigured
+      }
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      authSubscription?.unsubscribe();
+    };
   }, [restoreSessions, restoreCustomerSlice, restoreDealerSlice, restoreAdminSlice]);
 
   const signIn = useCallback(
@@ -491,10 +468,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { error: null };
         }
 
-        // 3. CUSTOMER PORTAL LOGIN (server-verified & isolated to customer state)
+        // 3. CUSTOMER PORTAL LOGIN (real Supabase Auth verified on server)
         if (requestedRole === 'customer') {
           const { customer: remoteProfile } = await apiSync.customerLogin(lowerEmail, password);
-          await saveDeduplicatedCustomerRecord(remoteProfile);
           persistCustomerSession(remoteProfile);
           setCustomer(remoteProfile);
           notifyCustomerAuthChanged(remoteProfile);
@@ -516,10 +492,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fullName: string,
       phone: string,
       pinCode: string
-    ): Promise<{ error: string | null }> => {
+    ): Promise<{
+      error: string | null;
+      requiresEmailConfirmation?: boolean;
+      message?: string;
+    }> => {
       try {
         const lowerEmail = email.toLowerCase().trim();
-        const { customer: newProfile } = await apiSync.customerSignup({
+        const signupRes = await apiSync.customerSignup({
           email: lowerEmail,
           password,
           full_name: fullName.trim(),
@@ -527,15 +507,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           pin_code: pinCode.trim(),
         });
 
-        localStorage.setItem(`dc-customer-pw-${lowerEmail}`, password);
-        await saveDeduplicatedCustomerRecord(newProfile);
-        persistCustomerSession(newProfile);
+        if (signupRes.requiresEmailConfirmation || !signupRes.customer) {
+          return {
+            error: null,
+            requiresEmailConfirmation: true,
+            message:
+              signupRes.message ||
+              'Account created! Please check your email inbox to confirm your account before signing in.',
+          };
+        }
 
+        const newProfile = signupRes.customer;
+        persistCustomerSession(newProfile);
         setCustomer(newProfile);
         notifyCustomerAuthChanged(newProfile);
         return { error: null };
-      } catch (e: any) {
-        return { error: e?.message ?? 'Sign up failed.' };
+      } catch (e: unknown) {
+        return { error: e instanceof Error ? e.message : 'Sign up failed.' };
       }
     },
     []
@@ -544,50 +532,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateCustomerProfile = useCallback(
     async (data: Partial<CustomerProfile>): Promise<{ error: string | null }> => {
       if (!customer) return { error: 'No active customer profile' };
-      const previousEmail = customer.email.toLowerCase().trim();
-      const nextEmail = (data.email ?? customer.email).toLowerCase().trim();
-
-      let updated: CustomerProfile = {
-        ...customer,
-        ...data,
-        email: nextEmail,
-        preferred_location: data.preferred_location
-          ? { ...customer.preferred_location, ...data.preferred_location }
-          : customer.preferred_location,
-        preferences: data.preferences
-          ? { ...customer.preferences, ...data.preferences }
-          : customer.preferences,
-        updated_at: new Date().toISOString(),
-      };
-
       try {
         const srv = await apiSync.updateCustomerProfileApi(data);
-        if (srv?.customer) {
-          updated = srv.customer;
+        if (!srv?.customer) {
+          return { error: 'Could not save customer profile.' };
         }
-      } catch (e: any) {
-        if (e?.message && String(e.message).includes('already registered')) {
-          return { error: e.message };
-        }
+        persistCustomerSession(srv.customer);
+        setCustomer(srv.customer);
+        notifyCustomerAuthChanged(srv.customer);
+        return { error: null };
+      } catch (e: unknown) {
+        return { error: e instanceof Error ? e.message : 'Failed to update customer profile.' };
       }
-
-      setCustomer(updated);
-      persistCustomerSession(updated);
-      notifyCustomerAuthChanged(updated);
-
-      if (nextEmail !== previousEmail) {
-        const existingPw = localStorage.getItem(`dc-customer-pw-${previousEmail}`);
-        if (existingPw) {
-          localStorage.setItem(`dc-customer-pw-${nextEmail}`, existingPw);
-        }
-      }
-
-      await saveDeduplicatedCustomerRecord(updated);
-      try {
-        await supabase.from('customers').upsert(updated);
-      } catch { }
-
-      return { error: null };
     },
     [customer]
   );
@@ -611,25 +567,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (newPassword: string, targetRole: UserRole): Promise<{ error: string | null }> => {
       try {
         if (targetRole === 'admin') {
-          if (!admin) return { error: 'Admin is not signed in.' };
-          localStorage.setItem('dc-admin-custom-password', newPassword);
-          return { error: null };
+          return { error: 'Admin passwords are managed via server configuration.' };
         }
         if (targetRole === 'dealer') {
-          if (!dealer) return { error: 'Dealer is not signed in.' };
-          localStorage.setItem(`dc-dealer-pw-${dealer.id}`, newPassword);
-          if (dealer.email) {
-            localStorage.setItem(`dc-dealer-pw-${dealer.email.toLowerCase().trim()}`, newPassword);
-          }
-          return { error: null };
+          return { error: 'Use Forgot Password OTP on the Dealer sign-in screen to reset your password securely.' };
         }
         if (targetRole === 'customer') {
           if (!customer) return { error: 'Customer is not signed in.' };
-          await apiSync.updateCustomerProfileApi({ new_password: newPassword }).catch(() => {});
-          localStorage.setItem(
-            `dc-customer-pw-${customer.email.toLowerCase()}`,
-            newPassword
-          );
+          const res = await apiSync.updateCustomerProfileApi({ new_password: newPassword });
+          if (!res?.customer) {
+            return { error: 'Unable to update password.' };
+          }
           return { error: null };
         }
         return { error: 'Invalid portal role.' };
@@ -637,35 +585,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: e?.message || 'Failed to update password.' };
       }
     },
-    [admin, dealer, customer]
+    [customer]
   );
 
   const signInWithGoogle = useCallback(
-    async (
-      account?: GoogleAccountInput
-    ): Promise<{
+    async (): Promise<{
       error: string | null;
       isNewCustomer?: boolean;
       profile?: CustomerProfile;
     }> => {
       try {
-        const lowerEmail =
-          typeof account?.email === 'string' && account.email.trim()
-            ? account.email.trim().toLowerCase()
-            : 'google.customer@gmail.com';
-        if (!lowerEmail.includes('@')) {
-          return { error: 'Please provide a valid Google email address.' };
-        }
-
-        const srvRes = await apiSync.customerGoogleAuth({
-          email: lowerEmail,
-          full_name: account?.full_name?.trim(),
-          avatar_url: account?.avatar_url || null,
-          google_sub: account?.google_sub,
-        });
+        const srvRes = await apiSync.customerGoogleAuth();
         const googleProfile = srvRes.customer;
-
-        await saveDeduplicatedCustomerRecord(googleProfile);
         persistCustomerSession(googleProfile);
         setCustomer(googleProfile);
         notifyCustomerAuthChanged(googleProfile);
@@ -675,8 +606,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           isNewCustomer: srvRes.isNewCustomer,
           profile: googleProfile,
         };
-      } catch (err: any) {
-        return { error: err?.message || 'Google Sign-in failed' };
+      } catch (err: unknown) {
+        return {
+          error: err instanceof Error ? err.message : 'Google Sign-in verification failed.',
+        };
       }
     },
     []
@@ -709,9 +642,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sendOtp = useCallback(
     async (
       identifier: string,
-      channel: 'email' | 'sms' | 'whatsapp' = 'email',
+      channel: 'email' = 'email',
       portal: 'customer' | 'dealer' = 'customer',
-      purpose: 'recovery' | 'email_verification' = 'recovery'
+      purpose: 'recovery' = 'recovery'
     ): Promise<{ otp: string; error: string | null; message?: string; masked?: string }> => {
       try {
         const cleanId = identifier.trim().toLowerCase();
@@ -791,10 +724,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshCustomer = useCallback(async () => {
-    const next = readStoredCustomer();
-    setCustomer(next);
-    notifyCustomerAuthChanged(next);
-  }, []);
+    await restoreCustomerSlice();
+  }, [restoreCustomerSlice]);
 
   /**
    * Independent logout: clears ONLY the specified portal's storage & server cookie.
@@ -802,10 +733,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const signOut = useCallback(async (portal: UserRole) => {
     if (portal === 'customer') {
-      localStorage.removeItem(STORAGE_KEYS.customerSession);
-      localStorage.removeItem(STORAGE_KEYS.legacyCustomer);
+      clearStoredCustomerSession();
       setCustomer(null);
       notifyCustomerAuthChanged(null);
+      if (isSupabaseConfigured()) {
+        await createSupabaseBrowserClient().auth.signOut().catch(() => {});
+      }
       await clearServerSessionCookie('customer');
       return;
     }

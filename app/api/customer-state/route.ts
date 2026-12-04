@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPortalAuthContext, unauthorizedResponse } from '@/lib/server-auth';
+import { getResolvedPortalAuth, unauthorizedResponse } from '@/lib/server-auth';
 import {
   getServerDb,
   mutateServerDb,
@@ -76,7 +76,7 @@ function hydrateState(state: ServerDbState, raw: CustomerActivityState | undefin
 }
 
 export async function GET(request: Request) {
-  const auth = getPortalAuthContext(request);
+  const auth = await getResolvedPortalAuth(request);
   if (!auth.customer) {
     return unauthorizedResponse('Customer login required', 401);
   }
@@ -88,7 +88,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
     if (!auth.customer) {
       return unauthorizedResponse('Customer login required', 401);
     }

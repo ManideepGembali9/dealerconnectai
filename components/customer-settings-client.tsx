@@ -28,7 +28,7 @@ import {
 
 export function CustomerSettingsClient() {
   const router = useRouter();
-  const { customer, changePassword, updateCustomerProfile, sendOtp, signOut } = useAuth();
+  const { customer, changePassword, updateCustomerProfile, signOut } = useAuth();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -41,10 +41,6 @@ export function CustomerSettingsClient() {
     personalized_ai: true,
     show_contact: true,
   });
-
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpInput, setOtpInput] = useState('');
-  const [verifyingAccount, setVerifyingAccount] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -67,12 +63,8 @@ export function CustomerSettingsClient() {
     setError(null);
     setSuccess(null);
 
-    const emailKey = `dc-customer-pw-${customer.email.toLowerCase().trim()}`;
-    const storedLocalPw =
-      typeof window !== 'undefined' ? window.localStorage.getItem(emailKey) : null;
-
-    if (storedLocalPw && currentPassword !== storedLocalPw) {
-      setError('Current password does not match your account password.');
+    if (!currentPassword.trim()) {
+      setError('Please enter your current password.');
       return;
     }
     if (newPassword.length < 6) {
@@ -123,64 +115,6 @@ export function CustomerSettingsClient() {
     setSuccess('Privacy preference saved.');
   };
 
-  const handleRequestVerification = async () => {
-    if (!customer) return;
-    setError(null);
-    setSuccess(null);
-    setVerifyingAccount(true);
-    const res = await sendOtp(customer.email, 'email', 'customer', 'email_verification');
-    setVerifyingAccount(false);
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    setOtpSent(true);
-    toast.success('Verification OTP sent to your email.');
-  };
-
-  const handleVerifyAccountOtp = async () => {
-    if (!customer) return;
-    const code = otpInput.trim();
-    if (!/^\d{6}$/.test(code)) {
-      setError('Please enter the 6-digit verification code sent to your email.');
-      return;
-    }
-    let valid = false;
-    try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: customer.email.toLowerCase().trim(),
-          otp: code,
-          portal: 'customer',
-          type: 'email_verification',
-        }),
-      });
-      if (res.ok) valid = true;
-    } catch {}
-    if (!valid) {
-      setError('Invalid verification code.');
-      return;
-    }
-    const upd = await updateCustomerProfile({
-      preferences: {
-        ...(customer.preferences || {}),
-        verified: true,
-        email_verified: true,
-        verified_at: new Date().toISOString(),
-      },
-    });
-    if (upd.error) {
-      setError(upd.error);
-      return;
-    }
-    setOtpSent(false);
-    setOtpInput('');
-    setSuccess('Customer account verified successfully.');
-    toast.success('Account verified!');
-  };
-
   const handleCustomerLogout = async () => {
     await signOut('customer');
     toast.success('Logged out of Customer App');
@@ -221,50 +155,16 @@ export function CustomerSettingsClient() {
                 <div>
                   <p className="text-sm font-bold text-foreground">Account Verification</p>
                   <p className="text-xs text-muted-foreground">
-                    {verified ? 'Your customer account is verified.' : 'Verify your email with OTP.'}
+                    {verified
+                      ? 'Your customer account is verified via Supabase Authentication.'
+                      : 'Sign in via Google OAuth or confirm your Supabase signup email to verify.'}
                   </p>
                 </div>
               </div>
-              {verified ? (
-                <span className="rounded-full bg-muted border border-border px-3 py-1 text-[11px] font-semibold text-foreground">
-                  Verified
-                </span>
-              ) : (
-                !otpSent && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={verifyingAccount}
-                    onClick={handleRequestVerification}
-                    className="h-8 rounded-xl text-xs font-bold"
-                  >
-                    {verifyingAccount ? 'Sending...' : 'Verify Account'}
-                  </Button>
-                )
-              )}
+              <span className="rounded-full bg-muted border border-border px-3 py-1 text-[11px] font-semibold text-foreground">
+                {verified ? 'Verified' : 'Unverified'}
+              </span>
             </div>
-
-            {otpSent && !verified && (
-              <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={otpInput}
-                    onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="Enter 6-digit OTP"
-                    inputMode="numeric"
-                    className="h-9 rounded-lg text-xs font-mono"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleVerifyAccountOtp}
-                    className="h-9 rounded-lg text-xs font-bold shrink-0"
-                  >
-                    Confirm
-                  </Button>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Password Change Card */}

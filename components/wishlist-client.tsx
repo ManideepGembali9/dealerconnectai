@@ -167,8 +167,8 @@ export function WishlistClient() {
                         e.stopPropagation();
                         toggleWishlist(p.id);
                       }}
-                      aria-label={`Remove ${p.name} from wishlist`}
-                      title="Remove from wishlist"
+                      aria-label={`Delete ${p.name} from wishlist`}
+                      title="Delete from wishlist"
                       className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-xs hover:bg-primary hover:text-primary-foreground transition-colors"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -257,9 +257,9 @@ export function WishlistClient() {
                           toggleWishlist(p.id);
                         }}
                         className="h-8 px-2.5 rounded-xl text-[11px] text-muted-foreground hover:text-destructive"
-                        aria-label={`Remove ${p.name}`}
+                        aria-label={`Delete ${p.name}`}
                       >
-                        Remove
+                        Delete
                       </Button>
                     </div>
                   </div>

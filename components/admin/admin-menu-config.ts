@@ -85,16 +85,6 @@ export const DEFAULT_ADMIN_MENU: AdminMenuItem[] = [
     order: 7,
   },
   {
-    id: '09-reviews',
-    number: '09',
-    title: 'Reviews and Ratings',
-    shortDesc: 'Multi-criteria customer feedback moderation',
-    iconName: 'Star',
-    group: 'Engagement & Moderation',
-    enabled: true,
-    order: 9,
-  },
-  {
     id: '10-homepage',
     number: '10',
     title: 'Homepage Management',
@@ -155,7 +145,7 @@ export function getStoredAdminMenu(): AdminMenuItem[] {
     const raw = localStorage.getItem(MENU_STORAGE_KEY);
     if (!raw) return DEFAULT_ADMIN_MENU;
     const parsed = (JSON.parse(raw) as AdminMenuItem[]).filter(
-      (item) => item.id !== '06-brands' && item.id !== '08-enquiries'
+      (item) => item.id !== '06-brands' && item.id !== '08-enquiries' && item.id !== '09-reviews'
     );
     // Ensure all current items exist even if an older stored version has missing items
     const existingIds = new Set(parsed.map((item) => item.id));
@@ -173,7 +163,7 @@ export function getStoredAdminMenu(): AdminMenuItem[] {
     }
     // Always keep locked items enabled and exclude retired menus
     return merged
-      .filter((item) => item.id !== '06-brands' && item.id !== '08-enquiries')
+      .filter((item) => item.id !== '06-brands' && item.id !== '08-enquiries' && item.id !== '09-reviews')
       .map((item) => (item.locked ? { ...item, enabled: true } : item))
       .sort((a, b) => a.order - b.order);
   } catch {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPortalAuthContext, unauthorizedResponse } from '@/lib/server-auth';
+import { getResolvedPortalAuth, unauthorizedResponse } from '@/lib/server-auth';
 import {
   createNotificationInState,
   getServerDb,
@@ -7,12 +7,13 @@ import {
   recordModerationLogInState,
 } from '@/lib/server-db';
 import type { Dealer, DealerApplication } from '@/lib/types';
+import { hashPassword } from '@/lib/password';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
-  const auth = getPortalAuthContext(request);
+  const auth = await getResolvedPortalAuth(request);
   if (!auth.admin && !auth.customer) {
     return unauthorizedResponse('Authentication required', 401);
   }
@@ -32,7 +33,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
+    if (!auth.customer && !auth.admin) {
+      return unauthorizedResponse('Customer login required to submit a dealer application.', 401);
+    }
     const body = await request.json();
 
     const shopName = typeof body?.shop_name === 'string' ? body.shop_name.trim() : '';
@@ -108,7 +112,7 @@ export async function POST(request: Request) {
         state.dealerCredentials[email] = {
           dealerId: `dealer-${app.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
           email,
-          password: rawPassword,
+          password: hashPassword(rawPassword),
           status: 'pending',
         };
       }
@@ -177,7 +181,7 @@ function cityOrFallback(city?: string | null) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
     if (!auth.admin) {
       return unauthorizedResponse('Only Admins can review, approve, or reject dealer applications.', 403);
     }
@@ -253,7 +257,7 @@ export async function PATCH(request: Request) {
         state.dealerCredentials[emailKey] = {
           dealerId: newDealer.id,
           email: emailKey,
-          password: existingCred?.password || process.env.DEALER_DEMO_PASSWORD || 'dealer123',
+          password: existingCred?.password || hashPassword(process.env.DEALER_DEMO_PASSWORD || 'dealer123'),
           status: 'approved',
         };
 

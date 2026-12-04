@@ -30,7 +30,6 @@ import {
   Settings,
   Shield,
   Sliders,
-  Star,
   Store,Users
 } from 'lucide-react';
 import Link from 'next/link';
@@ -50,7 +49,6 @@ function renderModuleIcon(iconName: string, className = 'h-4 w-4') {
     case 'Boxes': return <Boxes className={className} />;
     case 'MessageSquareText': return <MessageSquareText className={className} />;
     case 'Headphones': return <Headphones className={className} />;
-    case 'Star': return <Star className={className} />;
     case 'PanelsTopLeft': return <PanelsTopLeft className={className} />;
     case 'Bell': return <Bell className={className} />;
     case 'BarChart3': return <BarChart3 className={className} />;

@@ -1,10 +1,6 @@
 import { NextResponse } from 'next/server';
-import {
-  createGoogleOAuthState,
-  getGoogleOAuthConfig,
-  GOOGLE_OAUTH_STATE_COOKIE,
-  sanitizeCustomerRedirect,
-} from '@/lib/google-oauth';
+import { sanitizeCustomerRedirect } from '@/lib/google-oauth';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -24,70 +20,65 @@ function getRequestOrigin(request: Request): string {
 }
 
 /**
- * Starts Customer-Only Google OAuth flow.
- * - When GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET are configured on the server,
- *   generates an HMAC-signed CSRF state and points to Google's account selector
- *   (`prompt=select_account`).
- * - When OAuth env vars are absent in local/demo mode, instructs the client UI
- *   to present the interactive Google account selector safely without leaking secrets.
+ * Initiates Customer-Only Supabase Google OAuth flow.
+ * Never returns simulated accounts or fake pickers.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const origin = getRequestOrigin(request);
   const safeNext = sanitizeCustomerRedirect(url.searchParams.get('next'), '/');
   const wantsJson =
     url.searchParams.get('format') === 'json' ||
     request.headers.get('accept')?.includes('application/json');
 
-  const origin = getRequestOrigin(request);
-  const config = getGoogleOAuthConfig(origin);
-
-  if (!config.configured) {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
     if (wantsJson) {
       return NextResponse.json(
-        {
-          mode: 'account_picker',
-          portal: 'customer',
-          nextPath: safeNext,
-        },
-        { headers: NO_STORE_HEADERS }
+        { error: 'Supabase authentication is not configured.' },
+        { status: 503, headers: NO_STORE_HEADERS }
       );
     }
-
-    const fallbackUrl = new URL('/customer/login', origin);
-    fallbackUrl.searchParams.set('google', 'picker');
-    fallbackUrl.searchParams.set('redirect', safeNext);
-    return NextResponse.redirect(fallbackUrl, { headers: NO_STORE_HEADERS });
+    const errUrl = new URL('/customer/login', origin);
+    errUrl.searchParams.set('error', 'supabase_not_configured');
+    return NextResponse.redirect(errUrl, { headers: NO_STORE_HEADERS });
   }
 
-  const { signedToken } = createGoogleOAuthState(safeNext);
-  const googleAuthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  googleAuthUrl.searchParams.set('client_id', config.clientId);
-  googleAuthUrl.searchParams.set('redirect_uri', config.redirectUri);
-  googleAuthUrl.searchParams.set('response_type', 'code');
-  googleAuthUrl.searchParams.set('scope', 'openid email profile');
-  googleAuthUrl.searchParams.set('prompt', 'select_account');
-  googleAuthUrl.searchParams.set('access_type', 'online');
-  googleAuthUrl.searchParams.set('state', signedToken);
-
-  const response = wantsJson
-    ? NextResponse.json(
-        {
-          mode: 'oauth',
-          portal: 'customer',
-          authUrl: googleAuthUrl.toString(),
-          nextPath: safeNext,
-        },
-        { headers: NO_STORE_HEADERS }
-      )
-    : NextResponse.redirect(googleAuthUrl.toString(), { headers: NO_STORE_HEADERS });
-
-  response.cookies.set(GOOGLE_OAUTH_STATE_COOKIE, signedToken, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 600,
+  const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      queryParams: {
+        access_type: 'online',
+        prompt: 'select_account',
+      },
+    },
   });
 
-  return response;
+  if (error || !data?.url) {
+    if (wantsJson) {
+      return NextResponse.json(
+        { error: error?.message || 'Unable to initiate Google OAuth with Supabase.' },
+        { status: 500, headers: NO_STORE_HEADERS }
+      );
+    }
+    const errUrl = new URL('/customer/login', origin);
+    errUrl.searchParams.set('error', 'google_not_configured');
+    return NextResponse.redirect(errUrl, { headers: NO_STORE_HEADERS });
+  }
+
+  if (wantsJson) {
+    return NextResponse.json(
+      {
+        mode: 'oauth',
+        portal: 'customer',
+        authUrl: data.url,
+        nextPath: safeNext,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  }
+
+  return NextResponse.redirect(data.url, { headers: NO_STORE_HEADERS });
 }

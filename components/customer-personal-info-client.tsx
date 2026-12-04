@@ -27,7 +27,7 @@ import {
 } from '@/components/profile/customer-subpage-shell';
 
 export function CustomerPersonalInfoClient() {
-  const { customer, updateCustomerProfile, sendOtp } = useAuth();
+  const { customer, updateCustomerProfile } = useAuth();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const [editing, setEditing] = useState(false);
@@ -35,11 +35,6 @@ export function CustomerPersonalInfoClient() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
-
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpInput, setOtpInput] = useState('');
-  const [emailVerifiedNew, setEmailVerifiedNew] = useState(false);
-  const [sendingOtp, setSendingOtp] = useState(false);
 
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -78,53 +73,6 @@ export function CustomerPersonalInfoClient() {
     }
   };
 
-  const handleSendEmailOtp = async () => {
-    const nextEmail = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
-      setError('Enter a valid email address before requesting verification.');
-      return;
-    }
-    setError(null);
-    setSendingOtp(true);
-    const res = await sendOtp(nextEmail, 'email', 'customer', 'email_verification');
-    setSendingOtp(false);
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    setOtpSent(true);
-    toast.success('Verification code sent to your email.');
-  };
-
-  const handleVerifyOtp = async () => {
-    const code = otpInput.trim();
-    if (!/^\d{6}$/.test(code)) {
-      setError('Enter the 6-digit verification code sent to your email.');
-      return;
-    }
-    let valid = false;
-    try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: email.trim().toLowerCase(),
-          otp: code,
-          portal: 'customer',
-          type: 'email_verification',
-        }),
-      });
-      if (res.ok) valid = true;
-    } catch {}
-    if (!valid) {
-      setError('Invalid verification code. Please check and try again.');
-      return;
-    }
-    setError(null);
-    setEmailVerifiedNew(true);
-    toast.success('New email verified!');
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customer) return;
@@ -132,21 +80,11 @@ export function CustomerPersonalInfoClient() {
     setSuccess(null);
 
     const trimmedName = fullName.trim();
-    const trimmedEmail = email.trim().toLowerCase();
     const trimmedPhone = phone.trim();
     const phoneDigits = trimmedPhone.replace(/\D/g, '');
 
     if (trimmedName.length < 2) {
       setError('Full name must be at least 2 characters.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    const emailChanged = trimmedEmail !== customer.email.trim().toLowerCase();
-    if (emailChanged && !emailVerifiedNew) {
-      setError('Please verify your updated email address with OTP before saving.');
       return;
     }
     if (trimmedPhone && (phoneDigits.length < 10 || phoneDigits.length > 13)) {
@@ -157,17 +95,8 @@ export function CustomerPersonalInfoClient() {
     setSaving(true);
     const res = await updateCustomerProfile({
       full_name: trimmedName,
-      email: trimmedEmail,
       phone: trimmedPhone || null,
       avatar_url: avatarUrl.trim() || null,
-      preferences: emailChanged
-        ? {
-            ...(customer.preferences || {}),
-            verified: true,
-            email_verified: true,
-            verified_at: new Date().toISOString(),
-          }
-        : customer.preferences,
     });
     setSaving(false);
 
@@ -177,9 +106,6 @@ export function CustomerPersonalInfoClient() {
     }
 
     setEditing(false);
-    setOtpSent(false);
-    setEmailVerifiedNew(false);
-    setOtpInput('');
     setSuccess('Personal information saved successfully.');
     toast.success('Personal information updated.');
   };
@@ -192,9 +118,6 @@ export function CustomerPersonalInfoClient() {
       setAvatarUrl(customer.avatar_url || '');
     }
     setError(null);
-    setOtpSent(false);
-    setEmailVerifiedNew(false);
-    setOtpInput('');
     setEditing(false);
   };
 
@@ -363,63 +286,19 @@ export function CustomerPersonalInfoClient() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="pi-email" className="text-xs font-semibold text-muted-foreground">
-                  Email Address *
+                  Email Address
                 </Label>
                 <Input
                   id="pi-email"
                   type="email"
                   value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setOtpSent(false);
-                    setEmailVerifiedNew(false);
-                    setOtpInput('');
-                  }}
-                  placeholder="you@email.com"
-                  required
-                  className="h-10 rounded-xl text-sm"
+                  readOnly
+                  disabled
+                  className="h-10 rounded-xl text-sm bg-muted/40"
                 />
-                {email.trim().toLowerCase() !== customer.email.trim().toLowerCase() && (
-                  <div className="mt-2 rounded-xl border border-border bg-muted/40 p-3 space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-foreground font-medium">
-                        {emailVerifiedNew ? 'New email verified.' : 'Verify new email with OTP'}
-                      </span>
-                      {!emailVerifiedNew && !otpSent && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={handleSendEmailOtp}
-                          disabled={sendingOtp}
-                          className="h-7 rounded-lg text-[11px] font-bold"
-                        >
-                          {sendingOtp ? 'Sending...' : 'Send OTP'}
-                        </Button>
-                      )}
-                    </div>
-                    {otpSent && !emailVerifiedNew && (
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2">
-                          <Input
-                            value={otpInput}
-                            onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="6-digit OTP"
-                            inputMode="numeric"
-                            className="h-8 rounded-lg text-xs font-mono"
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={handleVerifyOtp}
-                            className="h-8 rounded-lg text-xs font-bold shrink-0"
-                          >
-                            Verify
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <p className="text-[11px] text-muted-foreground">
+                  Email is bound to your Supabase Auth account.
+                </p>
               </div>
 
               <div className="space-y-1.5">

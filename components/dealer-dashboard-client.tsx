@@ -2,11 +2,10 @@
 
 import { useAuth } from '@/lib/auth';
 import { apiSync } from '@/lib/api-sync';
-import { fetchReviewsForDealer } from '@/lib/data';
 import { getDbEnquiries, getDbProducts } from '@/lib/firebase-db';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import { supabase } from '@/lib/supabase';
-import type { Dealer, Enquiry, Notification, Product, Review } from '@/lib/types';
+import type { Dealer, Enquiry, Notification, Product } from '@/lib/types';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -33,7 +32,6 @@ const DEALER_TAB_ALIASES: Record<string, string> = {
   '06-pricing': '03-inventory',
   '07-stock': '03-inventory',
   '08-enquiries': '04-enquiries',
-  '09-reviews': '01-dashboard',
   '10-notifications': '06-notifications',
   '12-delivery': '07-profile',
   '13-support': '05-leads',
@@ -54,7 +52,6 @@ export function DealerDashboardClient() {
   const [dealer, setDealer] = useState<Dealer | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   // Load Dealer Profile
@@ -100,18 +97,6 @@ export function DealerDashboardClient() {
     }
   }, []);
 
-  // Load Reviews
-  const loadReviews = useCallback(async (dealerId: string) => {
-    try {
-      const resp = await apiSync.fetchReviews({ scope: 'dealer' }).catch(async () => ({
-        reviews: await fetchReviewsForDealer(dealerId, true),
-      }));
-      setReviews(resp.reviews || []);
-    } catch (e) {
-      console.error('Failed to load reviews:', e);
-    }
-  }, []);
-
   const loadNotifications = useCallback(async () => {
     try {
       const list = await apiSync.fetchNotifications('dealer').catch(() => []);
@@ -130,10 +115,9 @@ export function DealerDashboardClient() {
       loadDealerProfile(targetId),
       loadProducts(targetId),
       loadEnquiries(targetId),
-      loadReviews(targetId),
       loadNotifications(),
     ]);
-  }, [authDealer?.id, loadDealerProfile, loadProducts, loadEnquiries, loadReviews, loadNotifications]);
+  }, [authDealer?.id, loadDealerProfile, loadProducts, loadEnquiries, loadNotifications]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -143,7 +127,7 @@ export function DealerDashboardClient() {
   }, [setActiveTab]);
 
   useRealtimeSync(
-    ['enquiries', 'reviews', 'products', 'dealers', 'notifications', 'dealer_applications'],
+    ['enquiries', 'products', 'dealers', 'notifications', 'dealer_applications'],
     loadAllData,
     { enabled: Boolean(authDealer?.id), onReconnect: loadAllData }
   );
@@ -263,12 +247,8 @@ export function DealerDashboardClient() {
           dealer={effectiveDealer}
           products={products}
           enquiries={enquiries}
-          reviews={reviews}
           notifications={notifications}
           onNavigateTab={setActiveTab}
-          onRefreshReviews={async () => {
-            await loadReviews(effectiveDealer.id);
-          }}
         />
       )}
 

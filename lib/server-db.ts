@@ -24,6 +24,7 @@ import {
   INITIAL_DEALERS,
   INITIAL_PRODUCTS,
 } from './seed-data';
+import { hashPassword, isHashedPassword, verifyPassword } from './password';
 
 export type CustomerAccountRecord = CustomerProfile & {
   password?: string | null;
@@ -360,78 +361,8 @@ function buildInitialDealerEnquiries(): DealerSupportEnquiry[] {
 }
 
 function buildInitialCustomers(): CustomerAccountRecord[] {
-  const nowIso = new Date().toISOString();
-  return [
-    {
-      id: 'demo-customer-1',
-      full_name: 'Aditya Varma',
-      email: 'customer@demo.in',
-      phone: '+91 98765 43210',
-      pin_code: '532440',
-      preferred_city: 'Amalapuram',
-      preferred_location: { address: 'Clock Tower Road, Amalapuram', city: 'Amalapuram', lat: 16.9034, lng: 82.0175 },
-      avatar_url: null,
-      preferences: {
-        verified: true,
-        notifications: true,
-        in_stock_alerts: true,
-        price_drop_alerts: true,
-        nearby_alerts: true,
-        share_location: true,
-        personalized_ai: true,
-        show_contact: true,
-      },
-      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
-      status: 'active',
-      created_at: new Date(Date.now() - 14 * 86400000).toISOString(),
-      updated_at: nowIso,
-    },
-    {
-      id: 'cust-seed-aditya',
-      full_name: 'Aditya Varma',
-      email: 'aditya.varma@example.com',
-      phone: '+91 98480 12345',
-      pin_code: '533201',
-      preferred_city: 'Amalapuram',
-      preferred_location: { city: 'Amalapuram' },
-      avatar_url: null,
-      preferences: { verified: true, notifications: true, in_stock_alerts: true, price_drop_alerts: true, nearby_alerts: true },
-      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
-      status: 'active',
-      created_at: new Date(Date.now() - 20 * 86400000).toISOString(),
-      updated_at: nowIso,
-    },
-    {
-      id: 'cust-seed-pooja',
-      full_name: 'Pooja Reddy',
-      email: 'pooja.reddy@example.com',
-      phone: '+91 98480 67890',
-      pin_code: '533001',
-      preferred_city: 'Kakinada',
-      preferred_location: { city: 'Kakinada' },
-      avatar_url: null,
-      preferences: { verified: true, notifications: true, in_stock_alerts: true, price_drop_alerts: true, nearby_alerts: true },
-      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
-      status: 'active',
-      created_at: new Date(Date.now() - 25 * 86400000).toISOString(),
-      updated_at: nowIso,
-    },
-    {
-      id: 'cust-e2e-buyer',
-      full_name: 'E2E Buyer',
-      email: 'e2e.buyer@dealerconnect.ai',
-      phone: '+91 98480 99999',
-      pin_code: '532440',
-      preferred_city: 'Amalapuram',
-      preferred_location: { city: 'Amalapuram', lat: 16.9034, lng: 82.0175 },
-      avatar_url: null,
-      preferences: { verified: true, notifications: true, in_stock_alerts: true, price_drop_alerts: true, nearby_alerts: true },
-      password: process.env.CUSTOMER_DEMO_PASSWORD || 'customer123',
-      status: 'active',
-      created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
-      updated_at: nowIso,
-    },
-  ];
+  // Customer accounts are created strictly from real Supabase Auth users (OAuth or registered signup)
+  return [];
 }
 
 export function toPublicCustomerProfile(record: CustomerAccountRecord): CustomerProfile {
@@ -452,7 +383,7 @@ function createSeedState(): ServerDbState {
     dealerCredentials[d.email.toLowerCase()] = {
       dealerId: d.id,
       email: d.email.toLowerCase(),
-      password: process.env.DEALER_DEMO_PASSWORD || 'dealer123',
+      password: hashPassword(process.env.DEALER_DEMO_PASSWORD || 'dealer123'),
       status: d.status,
     };
   }
@@ -565,10 +496,22 @@ function loadStateFromDiskIfNewer(): void {
     const parsed = JSON.parse(raw) as Partial<ServerDbState>;
     if (parsed && Array.isArray(parsed.dealers) && Array.isArray(parsed.products)) {
       const seed = createSeedState();
+      const mergedCredentials: Record<string, DealerCredentialRecord> = {
+        ...seed.dealerCredentials,
+        ...(parsed.dealerCredentials || {}),
+      };
+      for (const [k, cred] of Object.entries(mergedCredentials)) {
+        if (cred?.password && !isHashedPassword(cred.password)) {
+          mergedCredentials[k] = {
+            ...cred,
+            password: hashPassword(cred.password),
+          };
+        }
+      }
       globalStore.__dcServerDbState = {
         ...seed,
         ...parsed,
-        dealerCredentials: { ...seed.dealerCredentials, ...(parsed.dealerCredentials || {}) },
+        dealerCredentials: mergedCredentials,
         notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         dealerEnquiries: Array.isArray(parsed.dealerEnquiries) ? parsed.dealerEnquiries : seed.dealerEnquiries,
         reviewReports: Array.isArray(parsed.reviewReports) ? parsed.reviewReports : [],
@@ -765,11 +708,9 @@ export function verifyDealerLoginInServerDb(email: string, password: string): {
   }
 
   const cred = state.dealerCredentials[normalized];
-  const expectedPassword = cred?.password || process.env.DEALER_DEMO_PASSWORD || 'Dealer@123';
   const trimmedPw = password.trim();
 
-  // Accept registered dealer password OR initial seed password (for default demo dealers without hardcoded secrets exposed in browser)
-  if (!trimmedPw || trimmedPw !== expectedPassword) {
+  if (!trimmedPw || !cred?.password || !verifyPassword(trimmedPw, cred.password)) {
     return { ok: false, error: 'Invalid dealer password.' };
   }
 

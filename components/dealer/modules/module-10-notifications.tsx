@@ -9,7 +9,7 @@ import { getDbNotifications } from '@/lib/firebase-db';
 import { timeAgo } from '@/lib/format';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Dealer, Notification, PushNotification } from '@/lib/types';
-import { ArrowRight, Bell, Check, CheckCheck, Megaphone, MessageSquare, Star, Store, Trash2 } from 'lucide-react';
+import { ArrowRight, Bell, Check, CheckCheck, Megaphone, MessageSquare, Store, Trash2 } from 'lucide-react';
 
 type Props = {
   dealer: Dealer;
@@ -38,7 +38,7 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
     loadNotifications();
   }, [loadNotifications]);
 
-  useRealtimeSync(['notifications', 'enquiries', 'reviews', 'dealer_applications'], loadNotifications, {
+  useRealtimeSync(['notifications', 'enquiries', 'dealer_applications'], loadNotifications, {
     onReconnect: loadNotifications,
   });
 
@@ -81,8 +81,6 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
       onNavigateTab?.('03-inventory');
     } else if (n.link_url?.includes('13-support') || n.link_url?.includes('05-leads')) {
       onNavigateTab?.('05-leads');
-    } else if (n.type === 'new_review' || n.type === 'review_update') {
-      onNavigateTab?.('01-dashboard');
     } else if (n.type === 'dealer_application') {
       onNavigateTab?.('07-profile');
     }
@@ -93,9 +91,6 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
   const renderIcon = (type: Notification['type']) => {
     if (type === 'new_enquiry' || type === 'enquiry_update') {
       return <MessageSquare className="h-4 w-4 text-primary" />;
-    }
-    if (type === 'new_review' || type === 'review_update') {
-      return <Star className="h-4 w-4 text-foreground" />;
     }
     return <Store className="h-4 w-4 text-foreground" />;
   };

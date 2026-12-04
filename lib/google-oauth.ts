@@ -18,14 +18,23 @@ export type PendingGoogleProfile = {
   exp: number;
 };
 
+const globalOAuthSecretHolder = globalThis as typeof globalThis & {
+  __dc_oauth_state_secret__?: string;
+};
+
 function getOAuthSecret(): string {
-  return (
+  const configured =
     process.env.AUTH_SECRET ||
     process.env.OTP_SECRET ||
     process.env.SMTP_PASS ||
-    process.env.TWILIO_AUTH_TOKEN ||
-    'dealerconnect-portal-session-secret-2026'
-  );
+    process.env.TWILIO_AUTH_TOKEN;
+  if (configured && configured.trim()) {
+    return configured.trim();
+  }
+  if (!globalOAuthSecretHolder.__dc_oauth_state_secret__) {
+    globalOAuthSecretHolder.__dc_oauth_state_secret__ = crypto.randomBytes(32).toString('hex');
+  }
+  return globalOAuthSecretHolder.__dc_oauth_state_secret__;
 }
 
 /**

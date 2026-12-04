@@ -7,10 +7,28 @@ import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
+import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+
+function sanitizeCustomerNextPath(target?: string | null): string {
+  if (!target || typeof target !== 'string') return '/';
+  const trimmed = target.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return '/';
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('/admin') ||
+    lower.startsWith('/dealer') ||
+    lower.startsWith('/api') ||
+    lower.startsWith('/customer/callback') ||
+    lower.startsWith('/auth/callback')
+  ) {
+    return '/';
+  }
+  return trimmed;
+}
 
 export default function CustomerGoogleCallbackPage() {
   const router = useRouter();
-  const { signInWithGoogle } = useAuth();
+  const { refreshCustomer } = useAuth();
   const startedRef = useRef(false);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('Completing Google sign-in...');
@@ -23,44 +41,61 @@ export default function CustomerGoogleCallbackPage() {
 
     async function completeGoogleAuth() {
       try {
-        const res = await fetch('/api/auth/google/complete', {
+        if (!isSupabaseConfigured()) {
+          throw new Error('Supabase authentication is not configured.');
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const oauthError = params.get('error');
+        const oauthErrorDescription = params.get('error_description');
+        if (oauthError) {
+          throw new Error(
+            oauthError === 'access_denied'
+              ? 'Google sign-in was cancelled. Please try again.'
+              : oauthErrorDescription || 'Google authentication failed.'
+          );
+        }
+
+        const safeNext = sanitizeCustomerNextPath(params.get('next'));
+        const code = params.get('code');
+
+        const supabase = createSupabaseBrowserClient();
+        if (code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeError) {
+            throw new Error(exchangeError.message || 'Could not complete OAuth code exchange.');
+          }
+        }
+
+        // Verify session & sync profile on the server strictly from authenticated Supabase user
+        const completeRes = await fetch('/api/auth/google/complete', {
           method: 'GET',
+          credentials: 'include',
           cache: 'no-store',
         });
-        const data = await res.json();
+        const completeData = await completeRes.json().catch(() => ({}));
 
-        if (!res.ok || !data?.authenticated || !data?.profile?.email) {
-          throw new Error(data?.error || 'Could not verify your Google account session.');
+        if (!completeRes.ok || !completeData?.authenticated) {
+          throw new Error(
+            completeData?.error || 'Could not verify your Google account session.'
+          );
         }
 
-        const { error } = await signInWithGoogle({
-          email: data.profile.email,
-          full_name: data.profile.full_name,
-          avatar_url: data.profile.avatar_url,
-          google_sub: data.profile.google_sub,
-        });
-
-        if (error) {
-          throw new Error(error);
-        }
+        await refreshCustomer();
 
         if (!cancelled) {
           setStatus('success');
-          setMessage('Signed in with Google! Redirecting to DealerConnect AI...');
-          const target =
-            typeof data.profile.nextPath === 'string' &&
-            data.profile.nextPath.startsWith('/') &&
-            !data.profile.nextPath.startsWith('//') &&
-            !data.profile.nextPath.startsWith('/dealer') &&
-            !data.profile.nextPath.startsWith('/admin')
-              ? data.profile.nextPath
-              : '/';
-          router.replace(target);
+          setMessage('Signed in with Google! Redirecting...');
+          router.replace(safeNext);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!cancelled) {
           setStatus('error');
-          setMessage(err?.message || 'Google authentication failed. Please try again.');
+          setMessage(
+            err instanceof Error
+              ? err.message
+              : 'Google authentication failed. Please try again.'
+          );
         }
       }
     }
@@ -69,7 +104,7 @@ export default function CustomerGoogleCallbackPage() {
     return () => {
       cancelled = true;
     };
-  }, [router, signInWithGoogle]);
+  }, [router, refreshCustomer]);
 
   return (
     <div className="flex min-h-[75vh] items-center justify-center px-4 py-10">
@@ -92,7 +127,7 @@ export default function CustomerGoogleCallbackPage() {
               <CheckCircle2 className="h-6 w-6 text-foreground" />
             </div>
             <div className="space-y-1">
-              <h1 className="text-lg font-bold text-foreground">Welcome back!</h1>
+              <h1 className="text-lg font-bold text-foreground">Welcome!</h1>
               <p className="text-xs text-muted-foreground">{message}</p>
             </div>
           </>

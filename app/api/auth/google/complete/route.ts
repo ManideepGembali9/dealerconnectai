@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server';
-import {
-  extractNamedCookie,
-  GOOGLE_PENDING_COOKIE,
-  sanitizeCustomerRedirect,
-  verifyPendingGoogleProfile,
-} from '@/lib/google-oauth';
 import { PORTAL_COOKIE_NAMES, signPortalSession } from '@/lib/session-token';
+import {
+  createSupabaseServerClient,
+  syncSupabaseCustomerProfile,
+} from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,90 +12,50 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
 };
 
-function clearPendingCookie(res: NextResponse) {
-  res.cookies.set(GOOGLE_PENDING_COOKIE, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 0,
-  });
-}
-
 /**
- * GET /api/auth/google/complete
- * Reads and clears the short-lived Google OAuth callback handoff cookie for /customer/callback.
+ * Verifies the active Supabase Auth session server-side, syncs the customer
+ * profile into public.customer_profiles & user_roles, and issues ONLY the
+ * customer HTTP-only cookie. Never accepts unverified emails or fake logins.
  */
-export async function GET(request: Request) {
-  const token = extractNamedCookie(request.headers.get('cookie'), GOOGLE_PENDING_COOKIE);
-  const pending = verifyPendingGoogleProfile(token);
-
-  if (!pending) {
-    const res = NextResponse.json(
-      { authenticated: false, error: 'Google sign-in handoff expired or missing.' },
-      { status: 401, headers: NO_STORE_HEADERS }
+async function handleVerifiedSupabaseCustomerSession() {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) {
+    return NextResponse.json(
+      { authenticated: false, error: 'Supabase authentication is not configured.' },
+      { status: 503, headers: NO_STORE_HEADERS }
     );
-    clearPendingCookie(res);
-    return res;
   }
 
-  const res = NextResponse.json(
-    {
-      authenticated: true,
-      portal: 'customer',
-      profile: {
-        email: pending.email,
-        full_name: pending.full_name,
-        avatar_url: pending.avatar_url,
-        google_sub: pending.google_sub,
-        nextPath: sanitizeCustomerRedirect(pending.next, '/'),
-      },
-    },
-    { headers: NO_STORE_HEADERS }
-  );
-  clearPendingCookie(res);
-  return res;
-}
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser();
 
-/**
- * POST /api/auth/google/complete
- * Completes customer-only Google sign-in after interactive account selection
- * and sets ONLY the customer portal HTTP-only session cookie.
- */
-export async function POST(request: Request) {
+  if (userError || !user || !user.email) {
+    return NextResponse.json(
+      { authenticated: false, error: 'No active authenticated Google/Supabase session found.' },
+      { status: 401, headers: NO_STORE_HEADERS }
+    );
+  }
+
   try {
-    const body = await request.json();
-    const emailRaw = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const customerId =
-      typeof body?.customerId === 'string' && body.customerId.trim()
-        ? body.customerId.trim()
-        : `google-cust-${emailRaw}`;
-    const safeNext = sanitizeCustomerRedirect(body?.next, '/');
+    const { profile, isNewCustomer } = await syncSupabaseCustomerProfile(supabase, user);
 
-    if (!emailRaw || !emailRaw.includes('@')) {
-      return NextResponse.json(
-        { error: 'Please select a valid Google email address.' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-
-    // Hardcode role: 'customer' so Google Sign-In can never mint dealer or admin sessions
     const customerToken = signPortalSession(
       {
         role: 'customer',
-        sub: customerId,
-        email: emailRaw,
+        sub: profile.id,
+        email: profile.email.toLowerCase(),
       },
       14 * 24 * 60 * 60
     );
 
     const res = NextResponse.json(
       {
-        success: true,
+        authenticated: true,
         portal: 'customer',
-        customerId,
-        email: emailRaw,
-        nextPath: safeNext,
+        customer: profile,
+        isNewCustomer,
       },
       { headers: NO_STORE_HEADERS }
     );
@@ -111,10 +69,19 @@ export async function POST(request: Request) {
     });
 
     return res;
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Customer authentication failed';
     return NextResponse.json(
-      { error: err?.message || 'Could not complete Google customer login' },
-      { status: 500, headers: NO_STORE_HEADERS }
+      { authenticated: false, error: msg },
+      { status: 403, headers: NO_STORE_HEADERS }
     );
   }
+}
+
+export async function GET() {
+  return handleVerifiedSupabaseCustomerSession();
+}
+
+export async function POST() {
+  return handleVerifiedSupabaseCustomerSession();
 }

@@ -1,33 +1,23 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { CheckCircle2, Loader2, Mail, Plus, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { buildGoogleAvatarDataUri, useAuth, type GoogleAccountInput } from '@/lib/auth';
-import type { CustomerProfile } from '@/lib/types';
+import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
-
-type SelectableGoogleAccount = GoogleAccountInput & {
-  saved?: boolean;
-};
 
 function sanitizeCustomerNextPath(target?: string): string {
   if (!target || typeof target !== 'string') return '/';
   const trimmed = target.trim();
   if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return '/';
   const lower = trimmed.toLowerCase();
-  if (lower.startsWith('/admin') || lower.startsWith('/dealer') || lower.startsWith('/api')) {
+  if (
+    lower.startsWith('/admin') ||
+    lower.startsWith('/dealer') ||
+    lower.startsWith('/api') ||
+    lower.startsWith('/customer/callback') ||
+    lower.startsWith('/auth/callback')
+  ) {
     return '/';
   }
   return trimmed;
@@ -58,353 +48,92 @@ function GoogleIcon({ className }: { className?: string }) {
 
 type CustomerGoogleAuthButtonProps = {
   redirectTo?: string;
-  redirectOnSuccess?: boolean;
   compact?: boolean;
   disabled?: boolean;
-  autoOpenFromQuery?: boolean;
   className?: string;
   onError?: (message: string | null) => void;
-  onSuccess?: () => void;
 };
 
 export function CustomerGoogleAuthButton({
   redirectTo = '/',
-  redirectOnSuccess = true,
   compact = false,
   disabled = false,
-  autoOpenFromQuery = false,
   className,
   onError,
-  onSuccess,
 }: CustomerGoogleAuthButtonProps) {
-  const router = useRouter();
-  const { signInWithGoogle } = useAuth();
-
-  const [checkingOAuth, setCheckingOAuth] = useState(false);
-  const [submittingEmail, setSubmittingEmail] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [customMode, setCustomMode] = useState(false);
-  const [customEmail, setCustomEmail] = useState('');
-  const [customName, setCustomName] = useState('');
-  const [pickerError, setPickerError] = useState<string | null>(null);
-  const [savedProfiles, setSavedProfiles] = useState<SelectableGoogleAccount[]>([]);
+  const [startingOAuth, setStartingOAuth] = useState(false);
 
   const safeRedirect = useMemo(() => sanitizeCustomerNextPath(redirectTo), [redirectTo]);
 
-  const refreshSavedGoogleAccounts = () => {
-    if (typeof window === 'undefined') return;
-    try {
-      const raw = localStorage.getItem('dc-customers-registry');
-      const list = raw ? (JSON.parse(raw) as CustomerProfile[]) : [];
-      if (!Array.isArray(list)) return;
-
-      const googleOnes: SelectableGoogleAccount[] = [];
-      for (const item of list) {
-        if (!item?.email) continue;
-        const prefs = (item.preferences || {}) as Record<string, unknown>;
-        const isGoogle =
-          prefs.auth_provider === 'google' ||
-          item.id?.startsWith('google-') ||
-          item.email.toLowerCase().endsWith('@gmail.com');
-        if (!isGoogle) continue;
-        googleOnes.push({
-          email: item.email.toLowerCase().trim(),
-          full_name: item.full_name || item.email.split('@')[0],
-          avatar_url:
-            item.avatar_url ||
-            buildGoogleAvatarDataUri(item.full_name || item.email, item.email),
-          google_sub: typeof prefs.google_sub === 'string' ? prefs.google_sub : undefined,
-          saved: true,
-        });
-      }
-      setSavedProfiles(googleOnes);
-    } catch {
-      setSavedProfiles([]);
-    }
-  };
-
-  useEffect(() => {
-    if (!autoOpenFromQuery || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('google') === 'picker') {
-      refreshSavedGoogleAccounts();
-      setPickerOpen(true);
-    }
-  }, [autoOpenFromQuery]);
-
-  const selectableAccounts = useMemo(() => {
-    const merged = new Map<string, SelectableGoogleAccount>();
-    for (const acc of savedProfiles) {
-      merged.set(acc.email.toLowerCase(), acc);
-    }
-    return Array.from(merged.values());
-  }, [savedProfiles]);
-
-  const handleContinueClick = async () => {
+  const handleContinueWithGoogle = async () => {
+    if (startingOAuth || disabled) return;
     onError?.(null);
-    setPickerError(null);
-    setCheckingOAuth(true);
 
-    try {
-      const res = await fetch(
-        `/api/auth/google/start?format=json&next=${encodeURIComponent(safeRedirect)}`,
-        {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-          cache: 'no-store',
-        }
+    if (!isSupabaseConfigured()) {
+      onError?.(
+        'Google authentication is unavailable because Supabase environment variables are not configured.'
       );
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.mode === 'oauth' && typeof data?.authUrl === 'string') {
-          window.location.assign(data.authUrl);
-          return;
-        }
-      }
-    } catch {
-      // Fall back cleanly to interactive Google account selector
-    } finally {
-      setCheckingOAuth(false);
-    }
-
-    refreshSavedGoogleAccounts();
-    setCustomMode(false);
-    setPickerOpen(true);
-  };
-
-  const completeWithAccount = async (account: GoogleAccountInput) => {
-    setPickerError(null);
-    onError?.(null);
-    const cleanEmail = account.email.trim().toLowerCase();
-
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setPickerError('Please enter a valid Google email address.');
       return;
     }
 
-    setSubmittingEmail(cleanEmail);
+    setStartingOAuth(true);
+
     try {
-      const result = await signInWithGoogle({
-        email: cleanEmail,
-        full_name: account.full_name?.trim(),
-        avatar_url:
-          account.avatar_url ||
-          buildGoogleAvatarDataUri(account.full_name?.trim() || cleanEmail, cleanEmail),
-        google_sub: account.google_sub,
+      const supabase = createSupabaseBrowserClient();
+      const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        safeRedirect
+      )}`;
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: callbackUrl,
+          queryParams: {
+            access_type: 'online',
+            prompt: 'select_account',
+          },
+        },
       });
 
-      if (result.error) {
-        setPickerError(result.error);
-        onError?.(result.error);
+      if (error) {
+        onError?.(error.message || 'Could not start Google authentication. Please try again.');
+        setStartingOAuth(false);
         return;
       }
 
-      setPickerOpen(false);
-      onSuccess?.();
-      if (redirectOnSuccess) {
-        router.push(safeRedirect);
+      if (data?.url) {
+        window.location.assign(data.url);
+        return;
       }
-    } catch {
-      const msg = 'Google sign-in failed. Please try again.';
-      setPickerError(msg);
-      onError?.(msg);
-    } finally {
-      setSubmittingEmail(null);
+
+      onError?.('Google authentication URL was not returned. Please try again.');
+      setStartingOAuth(false);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Network error while connecting to Google. Please try again.';
+      onError?.(message);
+      setStartingOAuth(false);
     }
   };
 
-  const handleCustomSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await completeWithAccount({
-      email: customEmail,
-      full_name: customName,
-      google_sub: `local-${customEmail.trim().toLowerCase()}`,
-    });
-  };
-
-  const busy = disabled || checkingOAuth || Boolean(submittingEmail);
+  const busy = disabled || startingOAuth;
 
   return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={handleContinueClick}
-        disabled={busy}
-        className={cn(
-          'w-full flex items-center justify-center gap-2.5 rounded-xl border-border/80 font-bold hover:bg-muted/60 transition-colors',
-          compact ? 'h-9 text-xs' : 'h-11 sm:h-12 text-xs sm:text-sm',
-          className
-        )}
-      >
-        {checkingOAuth || submittingEmail ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <GoogleIcon />
-        )}
-        <span>{checkingOAuth || submittingEmail ? 'Connecting Google...' : 'Continue with Google'}</span>
-      </Button>
-
-      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-md rounded-2xl p-4 sm:p-6">
-          <DialogHeader className="text-left space-y-1.5">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card shadow-xs">
-                <GoogleIcon className="h-4 w-4" />
-              </div>
-              <DialogTitle className="text-base sm:text-lg font-extrabold tracking-tight">
-                Choose a Google account
-              </DialogTitle>
-            </div>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Select your Google account to continue as a Customer on DealerConnect AI.
-            </DialogDescription>
-          </DialogHeader>
-
-          {pickerError && (
-            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
-              {pickerError}
-            </div>
-          )}
-
-          {!customMode ? (
-            <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-0.5">
-              {selectableAccounts.map((acc) => {
-                const isThisBusy = submittingEmail === acc.email.toLowerCase();
-                return (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    disabled={Boolean(submittingEmail)}
-                    onClick={() => completeWithAccount(acc)}
-                    className="w-full flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left hover:bg-muted/60 hover:border-foreground/30 transition-all disabled:opacity-60"
-                  >
-                    <Image
-                      src={
-                        acc.avatar_url ||
-                        buildGoogleAvatarDataUri(acc.full_name || acc.email, acc.email)
-                      }
-                      alt={acc.full_name || acc.email}
-                      width={40}
-                      height={40}
-                      unoptimized
-                      className="h-10 w-10 rounded-full object-cover border border-border shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-sm font-bold text-foreground truncate">
-                          {acc.full_name || acc.email.split('@')[0]}
-                        </p>
-                        {acc.saved && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 text-[10px] font-semibold text-foreground shrink-0">
-                            <CheckCircle2 className="h-2.5 w-2.5" /> Saved
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground truncate">{acc.email}</p>
-                    </div>
-                    {isThisBusy && <Loader2 className="h-4 w-4 animate-spin text-foreground shrink-0" />}
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                disabled={Boolean(submittingEmail)}
-                onClick={() => {
-                  setPickerError(null);
-                  setCustomMode(true);
-                }}
-                className="w-full flex items-center gap-3 rounded-xl border border-dashed border-border px-3 py-2.5 text-left hover:bg-muted/40 transition-colors"
-              >
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-foreground shrink-0">
-                  <Plus className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-foreground">Use another Google account</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    Enter your own Gmail or Google email address
-                  </p>
-                </div>
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleCustomSubmit} className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="google-account-name" className="text-xs font-bold">
-                  Full Name
-                </Label>
-                <div className="relative">
-                  <UserIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="google-account-name"
-                    type="text"
-                    placeholder="Your Google profile name"
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                    className="h-10 pl-9 text-sm rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="google-account-email" className="text-xs font-bold">
-                  Google Email *
-                </Label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="google-account-email"
-                    type="email"
-                    placeholder="you@gmail.com"
-                    value={customEmail}
-                    onChange={(e) => setCustomEmail(e.target.value)}
-                    className="h-10 pl-9 text-sm rounded-xl"
-                    required
-                    autoFocus
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setPickerError(null);
-                    setCustomMode(false);
-                  }}
-                  disabled={Boolean(submittingEmail)}
-                  className="h-10 flex-1 rounded-xl font-bold text-xs"
-                >
-                  Back to accounts
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={Boolean(submittingEmail)}
-                  className="h-10 flex-1 rounded-xl font-bold text-xs"
-                >
-                  {submittingEmail ? (
-                    <>
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Continuing...
-                    </>
-                  ) : (
-                    'Continue'
-                  )}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          <div className="flex items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground">
-            <ShieldCheck className="h-3.5 w-3.5 text-foreground shrink-0" />
-            <span>
-              Customer Portal only — configure GOOGLE_CLIENT_ID &amp; GOOGLE_CLIENT_SECRET for live OAuth.
-            </span>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Button
+      type="button"
+      variant="outline"
+      onClick={handleContinueWithGoogle}
+      disabled={busy}
+      className={cn(
+        'w-full flex items-center justify-center gap-2.5 rounded-xl border-border/80 font-bold hover:bg-muted/60 transition-colors',
+        compact ? 'h-9 text-xs' : 'h-11 sm:h-12 text-xs sm:text-sm',
+        className
+      )}
+    >
+      {startingOAuth ? <Loader2 className="h-4 w-4 animate-spin" /> : <GoogleIcon />}
+      <span>{startingOAuth ? 'Redirecting to Google...' : 'Continue with Google'}</span>
+    </Button>
   );
 }

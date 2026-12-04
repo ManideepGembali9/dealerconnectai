@@ -5,6 +5,7 @@ import {
   type PortalSessionPayload,
 } from './session-token';
 import { getServerDb, type RealtimeEvent } from './server-db';
+import { createSupabaseServerClient, getSupabaseServerEnv } from './supabase/server';
 import type { Dealer } from './types';
 
 export type PortalAuthContext = {
@@ -37,6 +38,70 @@ export function getPortalAuthContext(request?: Request | { headers: Headers }): 
     dealerRecord,
     admin,
   };
+}
+
+/**
+ * Resolves full server authentication context, verifying Customer sessions
+ * directly against Supabase Auth SSR (`supabase.auth.getUser()`) whenever Supabase
+ * is configured so fake/stale cookies never bypass real authentication.
+ */
+export async function getResolvedPortalAuth(
+  request?: Request | { headers: Headers }
+): Promise<PortalAuthContext> {
+  const base = getPortalAuthContext(request);
+  const env = getSupabaseServerEnv();
+  if (!env) {
+    return base;
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) {
+      return { ...base, customer: null };
+    }
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user || !user.email) {
+      return {
+        ...base,
+        customer: null,
+      };
+    }
+
+    const email = user.email.trim().toLowerCase();
+    const { data: roleRow } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (roleRow?.role && roleRow.role !== 'customer') {
+      return {
+        ...base,
+        customer: null,
+      };
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    return {
+      ...base,
+      customer: {
+        role: 'customer',
+        sub: user.id,
+        email,
+        iat: base.customer?.iat || nowSec,
+        exp: base.customer?.exp || nowSec + 14 * 24 * 60 * 60,
+      },
+    };
+  } catch {
+    return {
+      ...base,
+      customer: null,
+    };
+  }
 }
 
 export function unauthorizedResponse(message = 'Authentication required', status: 401 | 403 = 401) {

@@ -14,8 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
-import { getDbDealerApplications,getDbDealers } from '@/lib/firebase-db';
-import type { Dealer } from '@/lib/types';
+import { getDbDealerApplications } from '@/lib/firebase-db';
 import {
   AlertCircle,
   ArrowRight,
@@ -28,7 +27,6 @@ import {
   Mail,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Store
 } from 'lucide-react';
 import { useEffect,useState } from 'react';
@@ -64,24 +62,10 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [resettingPassword, setResettingPassword] = useState(false);
   const [maskedDest, setMaskedDest] = useState('');
-  const [testOtpHint, setTestOtpHint] = useState('');
-  const [resendCountdown, setResendCountdown] = useState(30);
+  const [otpStatusMessage, setOtpStatusMessage] = useState('');
+  const [resendCountdown, setResendCountdown] = useState(60);
   const [resetToken, setResetToken] = useState('');
   const [forgotError, setForgotError] = useState<string | null>(null);
-
-  // Quick Demo Accounts list for instant testing
-  const [demoDealers, setDemoDealers] = useState<Dealer[]>([]);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const dls = await getDbDealers();
-        setDemoDealers(dls.filter((d) => d.status === 'approved').slice(0, 3));
-      } catch (err) {
-        console.warn('Failed to load sample dealers:', err);
-      }
-    })();
-  }, []);
 
   // Countdown timer for Resend OTP
   useEffect(() => {
@@ -144,30 +128,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     }
   };
 
-  // Quick Demo Dealer Login Helper
-  const handleQuickDemoLogin = async (demoDealer: Dealer) => {
-    setEmail(demoDealer.email);
-    setPassword('dealer123');
-    setSubmitting(true);
-    setError(null);
-    try {
-      const { error: signInError } = await signIn(demoDealer.email, 'dealer123', 'dealer');
-      if (signInError) {
-        setError(signInError);
-      } else {
-        toast.success(`Signed in as ${demoDealer.shop_name}!`);
-        if (onLoginSuccess) onLoginSuccess();
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Quick login failed');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // =========================================================================
-  // EMAIL OTP PASSWORD RECOVERY HANDLERS (NODEMAILER / SUPABASE RECOVERY)
-  // =========================================================================
+  // Open Forgot Password modal
   const openForgotModal = () => {
     setForgotIdentifier(email.trim() || '');
     setForgotStep('request');
@@ -175,7 +136,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     setOtpCode('');
     setNewPassword('');
     setConfirmPassword('');
-    setTestOtpHint('');
+    setOtpStatusMessage('');
     setForgotOpen(true);
   };
 
@@ -207,9 +168,9 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
       }
 
       setMaskedDest(cleanId);
-      setTestOtpHint(data.message || 'If registered, a 6-digit verification code has been sent.');
+      setOtpStatusMessage(data.message || 'If an account is registered with this email, a 6-digit OTP has been sent.');
       setOtpCode('');
-      setResendCountdown(30);
+      setResendCountdown(typeof data?.cooldownSeconds === 'number' ? data.cooldownSeconds : 60);
       setForgotStep('otp');
       toast.success('If an account is registered with this email, a 6-digit OTP has been sent.');
     } catch (err: unknown) {
@@ -402,28 +363,6 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
             </Button>
           </form>
 
-          {/* QUICK DEMO ACCOUNTS HELPER */}
-          {demoDealers.length > 0 && (
-            <div className="pt-2 border-t border-border/50">
-              <p className="text-[11px] font-bold text-muted-foreground mb-1.5 flex items-center gap-1.5">
-                <Sparkles className="h-3 w-3 text-foreground" /> Quick Sign In (Demo Showrooms)
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {demoDealers.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => handleQuickDemoLogin(d)}
-                    className="flex-1 min-w-[140px] flex items-center justify-between px-2.5 py-1.5 rounded-xl border border-border/60 bg-muted/30 hover:bg-muted text-left text-[11px] transition-colors"
-                  >
-                    <span className="font-bold text-foreground truncate pr-1">{d.shop_name}</span>
-                    <span className="text-[10px] font-semibold text-foreground shrink-0">Sign In →</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* DEALERSHIP REGISTRATION MODAL TRIGGER */}
           <div className="border-t border-border/60 pt-3 text-center space-y-1.5">
             <p className="text-[11px] text-muted-foreground">
@@ -536,7 +475,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   <ShieldCheck className="h-5 w-5 text-foreground" /> Verify Email OTP
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  {testOtpHint || `Enter the 6-digit verification code sent to ${maskedDest}.`}
+                  {otpStatusMessage || `Enter the 6-digit verification code sent to ${maskedDest}.`}
                 </DialogDescription>
               </DialogHeader>
 
@@ -562,7 +501,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   required
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  Enter the 6-digit verification code from your email (expires in 10 minutes)
+                  Enter the 6-digit verification code from your email (expires in 5 minutes)
                 </p>
               </div>
 
@@ -703,7 +642,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                 Password Reset Successfully!
               </h3>
               <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                Your dealer password has been updated. Your credentials have been saved and pre-filled for immediate login.
+                Your dealer password has been updated securely. Please sign in with your new password.
               </p>
               <div className="pt-2">
                 <Button

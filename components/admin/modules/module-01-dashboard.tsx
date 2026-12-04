@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatCompact,timeAgo } from '@/lib/format';
-import type { Category,Dealer,Enquiry,Product,Review } from '@/lib/types';
+import type { Category,Dealer,Enquiry,Product } from '@/lib/types';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -42,7 +42,6 @@ type Module01Props = {
   products: Product[];
   categories: Category[];
   customerCount: number;
-  reviews: Review[];
   enquiries?: Enquiry[];
   dealerEnquiries?: import('@/lib/types').DealerSupportEnquiry[];
   dealerApplications?: import('@/lib/types').DealerApplication[];
@@ -57,7 +56,6 @@ export function Module01Dashboard({
   products,
   categories,
   customerCount,
-  reviews,
   dealerEnquiries = [],
   dealerApplications = [],
   adminNotifications = [],
@@ -91,7 +89,6 @@ export function Module01Dashboard({
     const resolvedLeads = dealerEnquiries.filter(
       (e) => e.status === 'resolved' || e.status === 'closed'
     ).length;
-    const totalReviews = reviews.length;
 
     return {
       totalDealers,
@@ -108,9 +105,8 @@ export function Module01Dashboard({
       totalLeads: dealerEnquiries.length,
       pendingLeads,
       resolvedLeads,
-      totalReviews,
     };
-  }, [dealers, dealerApplications, products, categories, dealerEnquiries, reviews]);
+  }, [dealers, dealerApplications, products, categories, dealerEnquiries]);
 
   // Real 7-day search activity from search_logs
   const searchActivity = useMemo(() => {

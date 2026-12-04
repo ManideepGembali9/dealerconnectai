@@ -14,7 +14,6 @@ import { Module03Customers } from '@/components/admin/modules/module-03-customer
 import { Module04Products } from '@/components/admin/modules/module-04-products';
 import { Module05Categories } from '@/components/admin/modules/module-05-categories';
 import { Module07Inventory } from '@/components/admin/modules/module-07-inventory';
-import { Module09Reviews } from '@/components/admin/modules/module-09-reviews';
 import { Module10Homepage } from '@/components/admin/modules/module-10-homepage';
 import { Module11Notifications } from '@/components/admin/modules/module-11-notifications';
 import { Module12Analytics } from '@/components/admin/modules/module-12-analytics';
@@ -28,11 +27,10 @@ import {
   getDbDealers,
   getDbEnquiries,
   getDbProducts,
-  getDbReviews,
   saveDbDealer,
 } from '@/lib/firebase-db';
 import { supabase } from '@/lib/supabase';
-import type { Category, Dealer, Enquiry, Product, Review } from '@/lib/types';
+import type { Category, Dealer, Enquiry, Product } from '@/lib/types';
 
 export function AdminDashboardClient() {
   const { adminAuthenticated, loading: authLoading } = useAuth();
@@ -42,7 +40,6 @@ export function AdminDashboardClient() {
   const [dealers, setDealers] = useState<Dealer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [dealerEnquiries, setDealerEnquiries] = useState<import('@/lib/types').DealerSupportEnquiry[]>([]);
   const [dealerApplications, setDealerApplications] = useState<import('@/lib/types').DealerApplication[]>([]);
@@ -55,11 +52,10 @@ export function AdminDashboardClient() {
   const loadPlatformData = useCallback(async (isInitial = false) => {
     if (isInitial) setDataLoading(true);
     try {
-      const [dls, prods, cats, revs, logs, enqs, srvCustomers, dEnqs, dApps, adminNotes] = await Promise.all([
+      const [dls, prods, cats, logs, enqs, srvCustomers, dEnqs, dApps, adminNotes] = await Promise.all([
         getDbDealers(),
         getDbProducts({ includeUnapproved: true }),
         getDbCategories(),
-        getDbReviews(),
         supabase.from('search_logs').select('*').limit(100),
         getDbEnquiries(),
         apiSync.fetchAdminCustomers().catch(() => []),
@@ -71,7 +67,6 @@ export function AdminDashboardClient() {
       setDealers(dls);
       setProducts(prods);
       setCategories(cats);
-      setReviews(revs);
       setSearchLogs(logs?.data || []);
 
       // Compute customer count strictly from real server database records
@@ -198,7 +193,6 @@ export function AdminDashboardClient() {
           products={products}
           categories={categories}
           customerCount={customerCount}
-          reviews={reviews}
           enquiries={enquiries}
           dealerEnquiries={dealerEnquiries}
           dealerApplications={dealerApplications}
@@ -252,16 +246,6 @@ export function AdminDashboardClient() {
       {/* 15. Dealer Enquiry & Lead Management */}
       {(activeTab === '15-dealer-leads' || activeTab === '06-brands' || activeTab === '08-enquiries') && (
         <Module15DealerLeads dealers={dealers} />
-      )}
-
-      {/* 09. Reviews and Ratings */}
-      {activeTab === '09-reviews' && (
-        <Module09Reviews
-          reviews={reviews}
-          dealers={dealers}
-          products={products}
-          onRefreshReviews={loadPlatformData}
-        />
       )}
 
       {/* 10. Homepage Management */}

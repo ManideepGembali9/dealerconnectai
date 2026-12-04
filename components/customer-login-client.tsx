@@ -13,8 +13,11 @@ import { useEffect, useState } from 'react';
 
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   google_cancelled: 'Google sign-in was cancelled. Please select an account to continue.',
+  access_denied: 'Google sign-in was cancelled or denied. Please try again.',
   google_state_invalid: 'Google login verification expired. Please try again.',
-  google_not_configured: 'Google OAuth credentials are not configured on the server.',
+  google_not_configured: 'Google OAuth credentials are not configured.',
+  supabase_not_configured: 'Supabase authentication is not configured in the environment.',
+  not_customer_account: 'This Google account is restricted and cannot sign in as a Customer.',
   google_token_exchange_failed: 'Could not verify authorization with Google. Please try again.',
   google_token_missing: 'Google did not return a valid session token.',
   google_userinfo_failed: 'Could not retrieve your Google profile details.',
@@ -207,7 +210,6 @@ export function CustomerLoginClient() {
           <CustomerGoogleAuthButton
             redirectTo={getRedirectPath()}
             disabled={loading}
-            autoOpenFromQuery
             onError={setError}
           />
         </Card>

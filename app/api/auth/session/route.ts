@@ -19,12 +19,13 @@ import {
   verifyOtp,
 } from '@/lib/otp-store';
 import {
-  checkTwilioVerifyCode,
   dispatchOtpCode,
   getAllowedAdminEmails,
   maskDestination,
 } from '@/lib/mail-otp';
 import { verifyDealerLoginInServerDb } from '@/lib/server-db';
+import { getResolvedPortalAuth } from '@/lib/server-auth';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -79,14 +80,17 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const portalParam = url.searchParams.get('portal');
   const cookieHeader = request.headers.get('cookie');
+  const resolved = await getResolvedPortalAuth(request);
 
   if (portalParam) {
     if (!isValidPortalRole(portalParam)) {
       return jsonError('Invalid portal identifier', 400);
     }
 
-    const token = extractPortalCookie(cookieHeader, portalParam);
-    const verified = verifyPortalSession(token, portalParam);
+    const verified =
+      portalParam === 'customer'
+        ? resolved.customer
+        : verifyPortalSession(extractPortalCookie(cookieHeader, portalParam), portalParam);
 
     if (!verified) {
       return NextResponse.json(
@@ -128,11 +132,8 @@ export async function GET(request: Request) {
     );
   }
 
-  // Check each portal using its own independent cookie.
-  const customerSession = verifyPortalSession(
-    extractPortalCookie(cookieHeader, 'customer'),
-    'customer'
-  );
+  // Check each portal using its own independent session.
+  const customerSession = resolved.customer;
 
   const dealerSession = verifyPortalSession(
     extractPortalCookie(cookieHeader, 'dealer'),
@@ -183,7 +184,6 @@ export async function POST(request: Request) {
     const portal = data.portal;
     const emailRaw = normalizeEmail(data.email);
     const password = typeof data.password === 'string' ? data.password : '';
-    const sub = typeof data.sub === 'string' ? data.sub.trim() : '';
     const step = typeof data.step === 'string' ? data.step.trim() : '';
     const otpInput = typeof data.otp === 'string' ? data.otp.trim() : '';
 
@@ -225,14 +225,13 @@ export async function POST(request: Request) {
         }
 
         const pendingOtpCookie = extractCookieValue(cookieHeader, ADMIN_OTP_COOKIE);
-        const twilioValid = await checkTwilioVerifyCode(emailRaw, otpInput);
         const localValid = verifyOtp(emailRaw, otpInput, pendingOtpCookie, {
           expectedPurpose: 'admin_login',
           portal: 'admin',
           consume: true,
         });
 
-        if (!twilioValid && !localValid.valid) {
+        if (!localValid.valid) {
           return jsonError(localValid.error || 'Invalid 6-digit Admin OTP code.', 401);
         }
 
@@ -264,26 +263,28 @@ export async function POST(request: Request) {
       }
 
       const otp = generateNumericOtp();
-      // ttlMinutes: null -> OTP MUST NOT expire automatically
-      setOtp(emailRaw, otp, 'email', {
-        ttlMinutes: null,
-        purpose: 'admin_login',
-        portal: 'admin',
-      });
-
-      const { deliveredVia } = await dispatchOtpCode({
+      const dispatch = await dispatchOtpCode({
         identifier: emailRaw,
         otp,
         purpose: 'admin_login',
         portal: 'admin',
-        channel: 'email',
       });
 
-      const otpSessionToken = createOtpSessionToken(emailRaw, otp, 'email', {
+      if (!dispatch.ok) {
+        return jsonError(
+          dispatch.error || 'Unable to send Admin verification email via SMTP.',
+          503
+        );
+      }
+
+      // ttlMinutes: null -> OTP MUST NOT expire automatically
+      const otpRecord = setOtp(emailRaw, otp, 'email', {
         ttlMinutes: null,
         purpose: 'admin_login',
         portal: 'admin',
       });
+
+      const otpSessionToken = createOtpSessionToken(emailRaw, otpRecord);
       const pwVerifiedToken = createAdminPendingToken(emailRaw);
 
       const response = NextResponse.json(
@@ -292,7 +293,7 @@ export async function POST(request: Request) {
           otpRequired: true,
           portal: 'admin',
           maskedDestination: maskDestination(emailRaw),
-          deliveredVia,
+          deliveredVia: dispatch.deliveredVia,
           message: `6-digit Admin verification code sent to ${maskDestination(emailRaw)}.`,
         },
         { status: 202, headers: NO_STORE_HEADERS }
@@ -360,14 +361,36 @@ export async function POST(request: Request) {
     }
 
     // -----------------------------------------------
-    // 3. CUSTOMER AUTHENTICATION
+    // 3. CUSTOMER AUTHENTICATION (Strict Supabase Auth)
     // -----------------------------------------------
-    const customerId = sub || `cust:${emailRaw}`;
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) {
+      return jsonError('Supabase authentication is not configured.', 503);
+    }
+
+    let authedUser = (await supabase.auth.getUser()).data.user;
+    if (!authedUser && password) {
+      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+        email: emailRaw,
+        password,
+      });
+      if (signInError || !signInData.user) {
+        return jsonError(signInError?.message || 'Invalid customer credentials.', 401);
+      }
+      authedUser = signInData.user;
+    }
+
+    if (!authedUser || !authedUser.email) {
+      return jsonError('Customer credentials or valid Supabase session required.', 401);
+    }
+
+    const customerEmail = authedUser.email.trim().toLowerCase();
+    const customerId = authedUser.id;
 
     const token = signPortalSession({
       role: 'customer',
       sub: customerId,
-      email: emailRaw,
+      email: customerEmail,
     });
 
     const response = NextResponse.json(
@@ -375,7 +398,7 @@ export async function POST(request: Request) {
         success: true,
         portal: 'customer',
         customerId,
-        email: emailRaw,
+        email: customerEmail,
       },
       { headers: NO_STORE_HEADERS }
     );
@@ -403,6 +426,13 @@ export async function DELETE(request: Request) {
 
   if (!isValidPortalRole(portalParam)) {
     return jsonError('Specify ?portal=customer|dealer|admin', 400);
+  }
+
+  if (portalParam === 'customer') {
+    const supabase = await createSupabaseServerClient();
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
   }
 
   const response = NextResponse.json(

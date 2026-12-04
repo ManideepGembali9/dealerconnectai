@@ -9,7 +9,7 @@ import { apiSync } from '@/lib/api-sync';
 import { timeAgo } from '@/lib/format';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Notification } from '@/lib/types';
-import { ArrowRight, Bell, Check, CheckCheck, MessageSquare, Star, Store, Trash2 } from 'lucide-react';
+import { ArrowRight, Bell, Check, CheckCheck, MessageSquare, Store, Trash2 } from 'lucide-react';
 
 type Props = {
   onNavigateTab?: (tabId: string) => void;
@@ -30,7 +30,7 @@ export function Module11Notifications({ onNavigateTab }: Props) {
   }, [loadAlerts]);
 
   useRealtimeSync(
-    ['notifications', 'enquiries', 'reviews', 'dealer_applications', 'products'],
+    ['notifications', 'enquiries', 'dealer_applications', 'products'],
     loadAlerts,
     { onReconnect: loadAlerts }
   );
@@ -61,8 +61,6 @@ export function Module11Notifications({ onNavigateTab }: Props) {
     }
     if (n.type === 'new_enquiry' || n.type === 'enquiry_update') {
       onNavigateTab?.('15-dealer-leads');
-    } else if (n.type === 'new_review' || n.type === 'review_update') {
-      onNavigateTab?.('09-reviews');
     } else if (n.type === 'moderation_update') {
       onNavigateTab?.('05-dealer-products');
     } else if (n.type === 'dealer_application') {
@@ -87,7 +85,7 @@ export function Module11Notifications({ onNavigateTab }: Props) {
               )}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Real-time notifications for enquiries, reviews, dealer registrations, and reported content
+              Real-time notifications for enquiries, dealer registrations, and reported content
             </p>
           </div>
           {unreadCount > 0 && (
@@ -99,7 +97,7 @@ export function Module11Notifications({ onNavigateTab }: Props) {
 
         {adminAlerts.length === 0 ? (
           <p className="text-xs text-muted-foreground py-4 text-center">
-            No live platform alerts yet. New enquiries, reviews, and applications appear here in real time.
+            No live platform alerts yet. New enquiries and applications appear here in real time.
           </p>
         ) : (
           <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
@@ -111,9 +109,7 @@ export function Module11Notifications({ onNavigateTab }: Props) {
                 }`}
               >
                 <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                  {n.type === 'new_review' || n.type === 'moderation_update' ? (
-                    <Star className="h-4 w-4 text-foreground" />
-                  ) : n.type === 'dealer_application' ? (
+                  {n.type === 'dealer_application' || n.type === 'moderation_update' ? (
                     <Store className="h-4 w-4 text-foreground" />
                   ) : (
                     <MessageSquare className="h-4 w-4 text-primary" />

@@ -50,7 +50,6 @@ import {
   Sofa,
   SprayCan,
   Sprout,
-  Star,
   Store,
   Tag,
   Trophy,
@@ -465,9 +464,6 @@ export function CategoriesClient({ initialCategorySlug }: { initialCategorySlug?
                           <p className="text-xs text-muted-foreground truncate">
                             {d.city}, PIN {d.pin_code}
                           </p>
-                          <div className="flex items-center gap-1 text-xs text-foreground font-bold mt-0.5">
-                            <Star className="h-3 w-3 fill-foreground text-foreground" /> {d.rating.toFixed(1)} ({d.rating_count} reviews)
-                          </div>
                         </div>
                       </div>
                       {d.description && (

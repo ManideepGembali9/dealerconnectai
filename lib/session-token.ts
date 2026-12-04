@@ -18,14 +18,23 @@ export type PortalSessionPayload = {
   exp: number;
 };
 
+const globalSecretHolder = globalThis as typeof globalThis & {
+  __dc_portal_session_secret__?: string;
+};
+
 function getSessionSecret(): string {
-  return (
+  const configured =
     process.env.AUTH_SECRET ||
     process.env.OTP_SECRET ||
     process.env.SMTP_PASS ||
-    process.env.TWILIO_AUTH_TOKEN ||
-    'dealerconnect-portal-session-secret-2026'
-  );
+    process.env.TWILIO_AUTH_TOKEN;
+  if (configured && configured.trim()) {
+    return configured.trim();
+  }
+  if (!globalSecretHolder.__dc_portal_session_secret__) {
+    globalSecretHolder.__dc_portal_session_secret__ = crypto.randomBytes(32).toString('hex');
+  }
+  return globalSecretHolder.__dc_portal_session_secret__;
 }
 
 export function isValidPortalRole(value: unknown): value is PortalRole {

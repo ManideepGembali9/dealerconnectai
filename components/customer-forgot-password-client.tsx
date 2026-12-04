@@ -82,11 +82,11 @@ export function CustomerForgotPasswordClient() {
 
       setInfoMessage(
         data?.message ||
-          'If an account is registered with this email address, a 6-digit verification code has been sent.'
+          'If an account is registered with this email address, a 6-digit verification OTP has been sent.'
       );
       setOtpCode('');
       setStep('verify-otp');
-      setTimer(30);
+      setTimer(typeof data?.cooldownSeconds === 'number' ? data.cooldownSeconds : 60);
     } catch {
       setError('Failed to send OTP. Please try again.');
     } finally {
@@ -263,6 +263,9 @@ export function CustomerForgotPasswordClient() {
                     required
                   />
                 </div>
+                <p className="mt-1.5 text-[11px] text-muted-foreground">
+                  The 6-digit OTP expires in 5 minutes and can only be used once.
+                </p>
               </div>
 
               <Button

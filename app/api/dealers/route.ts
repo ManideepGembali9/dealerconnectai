@@ -7,6 +7,7 @@ import {
   recordModerationLogInState,
 } from '@/lib/server-db';
 import type { Dealer } from '@/lib/types';
+import { hashPassword } from '@/lib/password';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
         state.dealerCredentials[email] = {
           dealerId: dealer.id,
           email,
-          password: body.password.trim(),
+          password: hashPassword(body.password.trim()),
           status: dealer.status,
         };
       } else if (state.dealerCredentials[email]) {

@@ -3,16 +3,23 @@ import {
   checkOtpRateLimit,
   createOtpSessionToken,
   generateNumericOtp,
+  getOtpExpiryMinutes,
+  getOtpResendCooldownSeconds,
   setOtp,
 } from '@/lib/otp-store';
-import { dispatchOtpCode } from '@/lib/mail-otp';
+import { dispatchOtpCode, isSmtpConfigured } from '@/lib/mail-otp';
 import { getServerDb } from '@/lib/server-db';
+import { findSupabaseCustomerByEmail, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+};
+
 const GENERIC_RECOVERY_MESSAGE =
-  'If an account is registered with this email address, a 6-digit verification code has been sent.';
+  'If an account is registered with this email address, a 6-digit verification OTP has been sent.';
 
 function getClientIp(request: Request): string {
   const fwd = request.headers.get('x-forwarded-for');
@@ -32,122 +39,171 @@ export async function POST(request: Request) {
     const portalRaw = typeof body?.portal === 'string' ? body.portal.trim().toLowerCase() : 'customer';
     const typeRaw = typeof body?.type === 'string' ? body.type.trim().toLowerCase() : 'recovery';
 
-    if (typeRaw !== 'recovery' && typeRaw !== 'email_verification') {
+    // Strict OTP scope: Forgot Password ONLY for Customer & Dealer portals
+    if (typeRaw !== 'recovery') {
       return NextResponse.json(
-        { error: 'Unsupported OTP type. Use recovery or email_verification.' },
-        { status: 400 }
+        { error: 'OTP verification is only permitted for Forgot Password (type: "recovery").' },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     if (portalRaw !== 'customer' && portalRaw !== 'dealer') {
       return NextResponse.json(
-        { error: 'OTP verification is supported for Customer and Dealer portals only.' },
-        { status: 400 }
+        { error: 'Password recovery OTP is supported for Customer and Dealer portals only.' },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     const cleanEmail = identifierRaw.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return NextResponse.json(
-        { error: 'Please enter a valid email address.' },
-        { status: 400 }
+        { error: 'Please enter a valid registered email address.' },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const purpose = typeRaw === 'email_verification' ? 'email_verification' : 'recovery';
+    if (!isSmtpConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            'Email OTP service is not configured. Please set GMAIL_USER and GMAIL_APP_PASSWORD on the server.',
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
-    // Rate limit by email and IP to prevent abuse
+    if (portalRaw === 'customer' && !isSupabaseAdminConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            'Customer password recovery requires SUPABASE_SERVICE_ROLE_KEY to be configured on the server.',
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const cooldownSec = getOtpResendCooldownSeconds();
+    const expiryMinutes = getOtpExpiryMinutes();
     const ip = getClientIp(request);
-    const idRate = checkOtpRateLimit(`${purpose}:${portalRaw}:${cleanEmail}`, {
+
+    const idRate = checkOtpRateLimit(`recovery:${portalRaw}:${cleanEmail}`, {
       maxRequests: 5,
-      windowMs: 10 * 60 * 1000,
-      cooldownMs: 10 * 1000,
+      windowMs: 15 * 60 * 1000,
+      cooldownMs: cooldownSec * 1000,
     });
     if (!idRate.allowed) {
       return NextResponse.json(
-        { error: idRate.reason || 'Too many OTP requests. Please try again later.' },
+        {
+          error: idRate.reason || `Please wait ${idRate.retryAfterSec || cooldownSec}s before requesting another OTP.`,
+          retryAfterSec: idRate.retryAfterSec || cooldownSec,
+        },
         {
           status: 429,
-          headers: { 'Retry-After': String(idRate.retryAfterSec || 15) },
+          headers: {
+            ...NO_STORE_HEADERS,
+            'Retry-After': String(idRate.retryAfterSec || cooldownSec),
+          },
         }
       );
     }
 
-    const ipRate = checkOtpRateLimit(`${purpose}-ip:${ip}`, {
-      maxRequests: 20,
-      windowMs: 10 * 60 * 1000,
+    const ipRate = checkOtpRateLimit(`recovery-ip:${ip}`, {
+      maxRequests: 25,
+      windowMs: 15 * 60 * 1000,
       cooldownMs: 0,
     });
     if (!ipRate.allowed) {
       return NextResponse.json(
-        { error: 'Too many requests from this network. Please wait and try again.' },
-        { status: 429, headers: { 'Retry-After': String(ipRate.retryAfterSec || 60) } }
+        {
+          error: 'Too many OTP requests from this network. Please wait and try again.',
+          retryAfterSec: ipRate.retryAfterSec || 60,
+        },
+        {
+          status: 429,
+          headers: {
+            ...NO_STORE_HEADERS,
+            'Retry-After': String(ipRate.retryAfterSec || 60),
+          },
+        }
       );
     }
 
-    if (purpose === 'recovery') {
+    let accountExists = false;
+    if (portalRaw === 'customer') {
+      const lookup = await findSupabaseCustomerByEmail(cleanEmail);
+      accountExists = Boolean(lookup.user);
+    } else {
       const db = getServerDb();
-      const isRegistered =
-        portalRaw === 'customer'
-          ? db.customers.some((c) => c.email.toLowerCase() === cleanEmail)
-          : db.dealers.some((d) => d.email.toLowerCase() === cleanEmail) ||
-            Boolean(db.dealerCredentials[cleanEmail]);
+      accountExists =
+        db.dealers.some((d) => d.email.toLowerCase() === cleanEmail) ||
+        Boolean(db.dealerCredentials[cleanEmail]);
+    }
 
-      // Never reveal whether the email exists in HTTP response
-      if (!isRegistered) {
-        return NextResponse.json({
+    if (!accountExists) {
+      // Non-enumerating response: do not reveal account existence or issue OTPs
+      return NextResponse.json(
+        {
           success: true,
           message: GENERIC_RECOVERY_MESSAGE,
           type: 'recovery',
-          expiresInMinutes: 10,
-        });
-      }
+          expiresInMinutes: expiryMinutes,
+          cooldownSeconds: cooldownSec,
+        },
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
     const otp = generateNumericOtp();
-    setOtp(cleanEmail, otp, 'email', {
-      ttlMinutes: 10,
-      purpose,
-      portal: portalRaw,
-    });
-
-    await dispatchOtpCode({
+    const dispatchResult = await dispatchOtpCode({
       identifier: cleanEmail,
       otp,
-      purpose,
-      portal: portalRaw,
-      channel: 'email',
-    });
-
-    const sessionToken = createOtpSessionToken(cleanEmail, otp, 'email', {
-      ttlMinutes: 10,
-      purpose,
+      purpose: 'recovery',
       portal: portalRaw,
     });
 
-    const response = NextResponse.json({
-      success: true,
-      message:
-        purpose === 'email_verification'
-          ? '6-digit verification code sent to your email address.'
-          : GENERIC_RECOVERY_MESSAGE,
-      type: purpose,
-      expiresInMinutes: 10,
+    if (!dispatchResult.ok) {
+      return NextResponse.json(
+        {
+          error:
+            dispatchResult.error ||
+            'Unable to send OTP email at this moment. Please verify SMTP settings.',
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const record = setOtp(cleanEmail, otp, 'email', {
+      ttlMinutes: expiryMinutes,
+      purpose: 'recovery',
+      portal: portalRaw,
     });
+
+    const sessionToken = createOtpSessionToken(cleanEmail, record);
+
+    const response = NextResponse.json(
+      {
+        success: true,
+        message: GENERIC_RECOVERY_MESSAGE,
+        type: 'recovery',
+        expiresInMinutes: expiryMinutes,
+        cooldownSeconds: cooldownSec,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
 
     response.cookies.set('dc_otp_session', sessionToken, {
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: '/',
-      maxAge: 10 * 60,
+      maxAge: expiryMinutes * 60,
     });
 
     return response;
   } catch {
     return NextResponse.json(
-      { error: 'Failed to process password recovery request.' },
-      { status: 500 }
+      { error: 'Unable to send OTP verification code.' },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

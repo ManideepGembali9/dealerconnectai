@@ -861,8 +861,8 @@ export async function deleteDbReview(id: string): Promise<void> {
 const INITIAL_ENQUIRIES: Enquiry[] = [
   {
     id: 'enq-1',
-    customer_id: 'demo-customer-1',
-    customer_email: 'customer@demo.in',
+    customer_id: null,
+    customer_email: null,
     dealer_id: 'dealer-1',
     product_id: 'prod-s24',
     product_name: 'Samsung Galaxy S24 Ultra 5G',
@@ -1046,7 +1046,7 @@ export async function saveDbEnquiry(
 const INITIAL_DEALER_APPLICATIONS: DealerApplication[] = [
   {
     id: 'APP-2026-8942',
-    customer_id: 'cust-demo-1',
+    customer_id: 'system-seed',
     owner_name: 'Suresh Raju',
     phone: '98480 54321',
     email: 'suresh.raju@example.com',
@@ -1074,7 +1074,7 @@ const INITIAL_DEALER_APPLICATIONS: DealerApplication[] = [
     status: 'pending',
     admin_remarks: null,
     rejection_reason: null,
-    dealer_password: 'dealer123',
+    dealer_password: null,
     created_at: new Date(Date.now() - 3600000 * 5).toISOString(),
   },
 ];

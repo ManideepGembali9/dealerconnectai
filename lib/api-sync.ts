@@ -361,24 +361,24 @@ export const apiSync = {
     phone?: string;
     pin_code: string;
   }) =>
-    apiJson<{ customer: CustomerProfile; customerState?: CustomerStatePayload | null }>('/api/customers', {
+    apiJson<{
+      customer?: CustomerProfile;
+      requiresEmailConfirmation?: boolean;
+      message?: string;
+      customerState?: CustomerStatePayload | null;
+    }>('/api/customers', {
       method: 'POST',
       body: JSON.stringify({ action: 'signup', ...payload }),
     }),
 
-  customerGoogleAuth: (payload: {
-    email: string;
-    full_name?: string;
-    avatar_url?: string | null;
-    google_sub?: string;
-  }) =>
+  customerGoogleAuth: () =>
     apiJson<{
       customer: CustomerProfile;
       isNewCustomer?: boolean;
       customerState?: CustomerStatePayload | null;
     }>('/api/customers', {
       method: 'POST',
-      body: JSON.stringify({ action: 'google', ...payload }),
+      body: JSON.stringify({ action: 'google' }),
     }),
 
   updateCustomerProfileApi: (data: Partial<CustomerProfile> & { new_password?: string }) =>

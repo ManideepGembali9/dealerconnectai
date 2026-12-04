@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPortalAuthContext, unauthorizedResponse } from '@/lib/server-auth';
+import { getResolvedPortalAuth, unauthorizedResponse } from '@/lib/server-auth';
 import {
   createNotificationInState,
   getServerDb,
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
-  const auth = getPortalAuthContext(request);
+  const auth = await getResolvedPortalAuth(request);
   const { searchParams } = new URL(request.url);
   const scope = searchParams.get('scope');
   const db = getServerDb();
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
     if (!auth.admin) {
       return unauthorizedResponse('Only Admins can broadcast system push notifications.', 403);
     }
@@ -150,7 +150,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
     if (!auth.admin && !auth.dealer && !auth.customer) {
       return unauthorizedResponse('Authentication required', 401);
     }
@@ -201,7 +201,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const auth = getPortalAuthContext(request);
+    const auth = await getResolvedPortalAuth(request);
     if (!auth.admin && !auth.dealer && !auth.customer) {
       return unauthorizedResponse('Authentication required', 401);
     }
