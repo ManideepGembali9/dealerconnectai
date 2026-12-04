@@ -28,7 +28,6 @@ import {
   Mail,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Store
 } from 'lucide-react';
@@ -57,7 +56,6 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotStep, setForgotStep] = useState<'request' | 'otp' | 'new-password' | 'success'>('request');
   const [forgotIdentifier, setForgotIdentifier] = useState('');
-  const [forgotChannel, setForgotChannel] = useState<'email' | 'sms'>('email');
   const [otpCode, setOtpCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -168,7 +166,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
   };
 
   // =========================================================================
-  // OTP PASSWORD RECOVERY HANDLERS (NODEMAILER & TWILIO)
+  // EMAIL OTP PASSWORD RECOVERY HANDLERS (NODEMAILER / SUPABASE RECOVERY)
   // =========================================================================
   const openForgotModal = () => {
     setForgotIdentifier(email.trim() || '');
@@ -177,26 +175,16 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     setOtpCode('');
     setNewPassword('');
     setConfirmPassword('');
+    setTestOtpHint('');
     setForgotOpen(true);
   };
 
-  const handleSendOtp = async (channelOverride?: 'email' | 'sms') => {
+  const handleSendOtp = async () => {
     setForgotError(null);
-    const targetChannel = channelOverride || forgotChannel;
-    const cleanId = forgotIdentifier.trim();
+    const cleanId = forgotIdentifier.trim().toLowerCase();
 
-    if (!cleanId) {
-      setForgotError('Please enter your showroom email or 10-digit mobile number.');
-      return;
-    }
-
-    if (targetChannel === 'email' && !cleanId.includes('@')) {
-      setForgotError('Please enter a valid email address for email verification.');
-      return;
-    }
-
-    if (targetChannel === 'sms' && cleanId.includes('@')) {
-      setForgotError('Please enter a 10-digit mobile phone number for SMS verification.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanId)) {
+      setForgotError('Please enter your registered showroom email address.');
       return;
     }
 
@@ -205,21 +193,27 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
       const res = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: cleanId, channel: targetChannel }),
+        body: JSON.stringify({
+          identifier: cleanId,
+          channel: 'email',
+          portal: 'dealer',
+          type: 'recovery',
+        }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to dispatch verification code');
+        throw new Error(data.error || 'Failed to dispatch verification code.');
       }
 
-      setMaskedDest(data.maskedDestination || cleanId);
-      setTestOtpHint(data.testOtp || '');
+      setMaskedDest(cleanId);
+      setTestOtpHint(data.message || 'If registered, a 6-digit verification code has been sent.');
+      setOtpCode('');
       setResendCountdown(30);
       setForgotStep('otp');
-      toast.success(data.message || `OTP code sent via ${targetChannel.toUpperCase()}`);
-    } catch (err: any) {
-      setForgotError(err?.message || 'Failed to send OTP code. Please check your details.');
+      toast.success('If an account is registered with this email, a 6-digit OTP has been sent.');
+    } catch (err: unknown) {
+      setForgotError(err instanceof Error ? err.message : 'Failed to send OTP code.');
     } finally {
       setOtpSending(false);
     }
@@ -230,8 +224,8 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     setForgotError(null);
     const cleanOtp = otpCode.trim();
 
-    if (cleanOtp.length < 6) {
-      setForgotError('Please enter the full 6-digit verification code.');
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setForgotError('Please enter the complete 6-digit Email OTP code.');
       return;
     }
 
@@ -240,19 +234,24 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
       const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: forgotIdentifier.trim(), otp: cleanOtp }),
+        body: JSON.stringify({
+          identifier: forgotIdentifier.trim().toLowerCase(),
+          otp: cleanOtp,
+          portal: 'dealer',
+          type: 'recovery',
+        }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Invalid or expired OTP code.');
+      if (!res.ok || !data.success || !data.resetToken) {
+        throw new Error(data.error || 'Invalid or expired verification code.');
       }
 
-      setResetToken(data.resetToken || `tok-${Date.now()}`);
+      setResetToken(data.resetToken);
       setForgotStep('new-password');
-      toast.success('Identity verified! Create your new dealer password.');
-    } catch (err: any) {
-      setForgotError(err?.message || 'OTP verification failed. Please try again.');
+      toast.success('Email OTP verified! Set your new dealer password.');
+    } catch (err: unknown) {
+      setForgotError(err instanceof Error ? err.message : 'OTP verification failed.');
     } finally {
       setOtpVerifying(false);
     }
@@ -262,8 +261,8 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     e.preventDefault();
     setForgotError(null);
 
-    if (!newPassword || newPassword.length < 4) {
-      setForgotError('Password must be at least 4 characters long.');
+    if (!newPassword || newPassword.length < 6) {
+      setForgotError('Password must be at least 6 characters long.');
       return;
     }
 
@@ -282,27 +281,21 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
           identifier: cleanId,
           resetToken,
           newPassword,
+          portal: 'dealer',
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to update password.');
       }
 
-      // Store in local storage for instant offline fallback
-      localStorage.setItem(`dc-dealer-pw-${cleanId}`, newPassword);
-
-      // Pre-fill email and password on the login screen
-      if (cleanId.includes('@')) {
-        setEmail(cleanId);
-      }
-      setPassword(newPassword);
-
+      setEmail(cleanId);
+      setPassword('');
       setForgotStep('success');
-      toast.success('Dealer password updated successfully!');
-    } catch (err: any) {
-      setForgotError(err?.message || 'Failed to update password. Please try again.');
+      toast.success('Dealer password updated! Sign in with your new password.');
+    } catch (err: unknown) {
+      setForgotError(err instanceof Error ? err.message : 'Failed to update password.');
     } finally {
       setResettingPassword(false);
     }
@@ -471,11 +464,11 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
       </Dialog>
 
       {/* ============================================================= */}
-      {/* APP-STYLE OTP PASSWORD RECOVERY MODAL (NODEMAILER & TWILIO)   */}
+      {/* EMAIL OTP PASSWORD RECOVERY MODAL                             */}
       {/* ============================================================= */}
       <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
         <DialogContent className="sm:max-w-md rounded-3xl p-5 sm:p-6 border-border shadow-2xl">
-          {/* STEP 1: REQUEST OTP (EMAIL NODEMAILER VS SMS TWILIO) */}
+          {/* STEP 1: REQUEST EMAIL OTP */}
           {forgotStep === 'request' && (
             <div className="space-y-4">
               <DialogHeader>
@@ -483,7 +476,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   <KeyRound className="h-5 w-5 text-foreground" /> Reset Dealer Password
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Enter your registered showroom email or mobile number to receive a secure 6-digit OTP code.
+                  Enter your registered showroom email address to receive a 6-digit verification code.
                 </DialogDescription>
               </DialogHeader>
 
@@ -496,55 +489,17 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
 
               <div className="space-y-3 py-1">
                 <div>
-                  <Label className="text-xs font-bold text-foreground">Registered Email or 10-Digit Mobile *</Label>
+                  <Label className="text-xs font-bold text-foreground">Registered Showroom Email *</Label>
                   <div className="relative mt-1">
                     <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      type="text"
+                      type="email"
                       value={forgotIdentifier}
                       onChange={(e) => setForgotIdentifier(e.target.value)}
-                      placeholder="shop@email.com or 9848012345"
+                      placeholder="shop@email.com"
                       className="h-11 sm:h-12 pl-10 text-sm rounded-xl"
                       autoFocus
                     />
-                  </div>
-                </div>
-
-                {/* Dispatch Channel Selector */}
-                <div>
-                  <Label className="text-xs font-bold text-foreground mb-1.5 block">Select Verification Channel</Label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setForgotChannel('email')}
-                      className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
-                        forgotChannel === 'email'
-                          ? 'border-foreground bg-muted text-foreground ring-2 ring-foreground/20'
-                          : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
-                      }`}
-                    >
-                      <Mail className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'email' ? 'text-foreground' : ''}`} />
-                      <div>
-                        <p className="text-xs font-bold">Email OTP</p>
-                        <p className="text-[10px] text-muted-foreground">Via Nodemailer</p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setForgotChannel('sms')}
-                      className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
-                        forgotChannel === 'sms'
-                          ? 'border-foreground bg-muted text-foreground ring-2 ring-foreground/20'
-                          : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted'
-                      }`}
-                    >
-                      <Smartphone className={`h-4 w-4 mt-0.5 shrink-0 ${forgotChannel === 'sms' ? 'text-foreground' : ''}`} />
-                      <div>
-                        <p className="text-xs font-bold">SMS OTP</p>
-                        <p className="text-[10px] text-muted-foreground">Via Twilio Verify</p>
-                      </div>
-                    </button>
                   </div>
                 </div>
               </div>
@@ -561,11 +516,11 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                 >
                   {otpSending ? (
                     <>
-                      <RefreshCw className="h-4 w-4 animate-spin" /> Dispatching OTP...
+                      <RefreshCw className="h-4 w-4 animate-spin" /> Sending OTP...
                     </>
                   ) : (
                     <>
-                      Send 6-Digit OTP <ArrowRight className="h-4 w-4" />
+                      Send 6-Digit Email OTP <ArrowRight className="h-4 w-4" />
                     </>
                   )}
                 </Button>
@@ -573,15 +528,15 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
             </div>
           )}
 
-          {/* STEP 2: ENTER & VERIFY 6-DIGIT OTP */}
+          {/* STEP 2: ENTER & VERIFY 6-DIGIT EMAIL OTP */}
           {forgotStep === 'otp' && (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
-                  <ShieldCheck className="h-5 w-5 text-foreground" /> Enter 6-Digit Code
+                  <ShieldCheck className="h-5 w-5 text-foreground" /> Verify Email OTP
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Enter the verification code sent to <strong className="text-foreground">{maskedDest}</strong>.
+                  {testOtpHint || `Enter the 6-digit verification code sent to ${maskedDest}.`}
                 </DialogDescription>
               </DialogHeader>
 
@@ -607,29 +562,25 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   required
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  Enter the 6 numbers from your SMS or Email
+                  Enter the 6-digit verification code from your email (expires in 10 minutes)
                 </p>
-
-                {/* Instant Verification Helper Pill */}
-                {testOtpHint && (
-                  <div className="inline-flex items-center gap-1.5 py-1 px-3 rounded-full bg-muted text-foreground text-[11px] font-semibold border border-border">
-                    <Sparkles className="h-3 w-3" /> Quick Code: <span className="font-mono font-bold">{testOtpHint}</span> (or 123456)
-                  </div>
-                )}
               </div>
 
               {/* Resend OTP Bar */}
               <div className="flex items-center justify-between text-xs pt-1 border-t border-border/40">
                 <button
                   type="button"
-                  onClick={() => setForgotStep('request')}
+                  onClick={() => {
+                    setForgotError(null);
+                    setForgotStep('request');
+                  }}
                   className="text-muted-foreground hover:text-foreground text-[11px] font-medium"
                 >
-                  ← Change number/email
+                  ← Change email
                 </button>
                 {resendCountdown > 0 ? (
                   <span className="text-[11px] text-muted-foreground">
-                    Resend code in <strong className="font-mono text-foreground">{resendCountdown}s</strong>
+                    Resend OTP in <strong className="font-mono text-foreground">{resendCountdown}s</strong>
                   </span>
                 ) : (
                   <button
@@ -638,7 +589,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                     disabled={otpSending}
                     className="text-xs font-bold text-foreground hover:underline inline-flex items-center gap-1"
                   >
-                    <RefreshCw className="h-3 w-3" /> Resend Code Now
+                    <RefreshCw className="h-3 w-3" /> Resend OTP
                   </button>
                 )}
               </div>
@@ -658,7 +609,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                     </>
                   ) : (
                     <>
-                      Verify OTP Code <Check className="h-4 w-4" />
+                      Verify OTP <Check className="h-4 w-4" />
                     </>
                   )}
                 </Button>
@@ -703,7 +654,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                       type={showNewPassword ? 'text' : 'password'}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="At least 4 characters"
+                      placeholder="At least 6 characters"
                       className="h-11 sm:h-12 pl-10 pr-10 text-sm rounded-xl"
                       autoFocus
                       required
@@ -762,7 +713,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   }}
                   className="w-full h-11 bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm"
                 >
-                  Back to Sign In & Enter Console →
+                  Back to Dealer Sign In →
                 </Button>
               </div>
             </div>

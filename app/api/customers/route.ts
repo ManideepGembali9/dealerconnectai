@@ -220,7 +220,7 @@ export async function POST(request: Request) {
             { status: 403, headers: NO_STORE_HEADERS }
           );
         }
-        if (existing.password && password !== existing.password && password !== 'customer123') {
+        if (existing.password && password !== existing.password) {
           return NextResponse.json(
             { error: 'Invalid email or password.' },
             { status: 401, headers: NO_STORE_HEADERS }

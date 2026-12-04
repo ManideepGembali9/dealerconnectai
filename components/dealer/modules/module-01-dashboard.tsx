@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge } from '@/components/ui/badge';
+import { DealerReviewsPanel } from '@/components/dealer/dealer-reviews-panel';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -30,14 +31,17 @@ type Module01Props = {
   reviews: Review[];
   notifications?: Notification[];
   onNavigateTab: (tabId: string) => void;
+  onRefreshReviews?: () => Promise<void>;
 };
 
 export function Module01DealerDashboard({
   dealer,
   products,
   enquiries,
+  reviews,
   notifications = [],
   onNavigateTab,
+  onRefreshReviews,
 }: Module01Props) {
   const stats = useMemo(() => {
     const totalListed = products.length;
@@ -466,6 +470,14 @@ export function Module01DealerDashboard({
           )}
         </div>
       </Card>
+
+      {/* Customer Reviews (Products & Shop) */}
+      <DealerReviewsPanel
+        dealer={dealer}
+        reviews={reviews}
+        products={products}
+        onRefreshReviews={onRefreshReviews}
+      />
     </div>
   );
 }

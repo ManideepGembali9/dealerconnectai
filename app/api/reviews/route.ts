@@ -59,21 +59,13 @@ export async function GET(request: Request) {
     list = list.filter((r) => r.dealer_id === dealerId);
   }
 
-  // Also return interaction verification status for active customer when querying productId/dealerId
-  let canReview = false;
+  // Return interaction & duplicate review status for active customer when querying productId/dealerId
+  let canReview = Boolean(auth.customer);
   let alreadyReviewed = false;
   if (auth.customer && (productId || dealerId)) {
     const custId = auth.customer.sub;
     const custEmail = auth.customer.email.toLowerCase();
-    canReview = db.enquiries.some((e) => {
-      const sameCustomer =
-        e.customer_id === custId ||
-        (e.customer_email && e.customer_email.toLowerCase() === custEmail);
-      if (!sameCustomer) return false;
-      if (productId) return e.product_id === productId;
-      if (dealerId) return e.dealer_id === dealerId;
-      return false;
-    });
+    canReview = true;
 
     alreadyReviewed = db.reviews.some((r) => {
       const sameCustomer =
@@ -81,7 +73,7 @@ export async function GET(request: Request) {
         (r.customer_email && r.customer_email.toLowerCase() === custEmail);
       if (!sameCustomer) return false;
       if (productId) return r.product_id === productId;
-      return r.dealer_id === dealerId && r.target_type === 'dealer';
+      return r.dealer_id === dealerId && (r.target_type === 'dealer' || !r.product_id);
     });
   }
 
@@ -148,7 +140,7 @@ export async function POST(request: Request) {
         };
       }
 
-      // Verified interaction check: customer must have sent an enquiry for this product or dealer
+      // Record whether customer had prior enquiry interaction (never blocks valid signed-in product/shop reviews)
       const hasInteraction = state.enquiries.some((e) => {
         const sameCust =
           e.customer_id === customerId ||
@@ -158,13 +150,6 @@ export async function POST(request: Request) {
         if (resolvedDealerId && e.dealer_id === resolvedDealerId) return true;
         return false;
       });
-
-      if (!hasInteraction) {
-        return {
-          error: 'Verified interaction required: Send an enquiry to this shop/product before posting a review.',
-          status: 403 as const,
-        };
-      }
 
       const nowIso = new Date().toISOString();
       const created: Review = {
@@ -186,7 +171,7 @@ export async function POST(request: Request) {
         dealer_response: null,
         responded_at: null,
         responded_by: null,
-        is_verified_interaction: true,
+        is_verified_interaction: hasInteraction,
         is_flagged: false,
         is_hidden: false,
         reports: [],
@@ -211,7 +196,7 @@ export async function POST(request: Request) {
           productId,
           dealerId: resolvedDealerId,
           relatedRecordId: created.id,
-          linkUrl: '/dealer?tab=09-reviews',
+          linkUrl: '/dealer?tab=01-dashboard#dealer-reviews',
           productName: product?.name ?? null,
           dealerName: dealer?.shop_name ?? null,
         });
@@ -342,7 +327,7 @@ export async function PATCH(request: Request) {
             productId: next.product_id,
             dealerId: next.dealer_id,
             relatedRecordId: next.id,
-            linkUrl: '/dealer?tab=09-reviews',
+            linkUrl: '/dealer?tab=01-dashboard#dealer-reviews',
           });
         }
       } else if (action === 'report') {
@@ -483,7 +468,7 @@ export async function PATCH(request: Request) {
             productId: next.product_id,
             dealerId: next.dealer_id,
             relatedRecordId: next.id,
-            linkUrl: '/dealer?tab=09-reviews',
+            linkUrl: '/dealer?tab=01-dashboard#dealer-reviews',
           });
         }
       } else {
@@ -619,7 +604,7 @@ export async function DELETE(request: Request) {
           productId: existing.product_id,
           dealerId: existing.dealer_id,
           relatedRecordId: existing.id,
-          linkUrl: '/dealer?tab=09-reviews',
+          linkUrl: '/dealer?tab=01-dashboard#dealer-reviews',
         });
       }
 

@@ -9,7 +9,7 @@ import { formatINR, getDiscountPercent, getEffectivePrice } from '@/lib/format';
 import { useApp } from '@/lib/providers';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Product } from '@/lib/types';
-import { Check, Heart, ShoppingCart, Store, Trash2 } from 'lucide-react';
+import { Check, Heart, ShoppingCart, Store, X } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -72,10 +72,7 @@ export function WishlistClient() {
       router.push(`/customer/login?redirect=/wishlist`);
       return;
     }
-    const ok = addToCart(product, 1);
-    if (ok) {
-      toast.success(`${product.name.slice(0, 28)} added to Cart`);
-    }
+    addToCart(product, 1);
   };
 
   return (
@@ -169,12 +166,12 @@ export function WishlistClient() {
                         e.preventDefault();
                         e.stopPropagation();
                         toggleWishlist(p.id);
-                        toast.success('Removed from wishlist');
                       }}
                       aria-label={`Remove ${p.name} from wishlist`}
+                      title="Remove from wishlist"
                       className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card/95 text-foreground shadow-xs hover:bg-primary hover:text-primary-foreground transition-colors"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <X className="h-3.5 w-3.5" />
                     </button>
                     {isOut && (
                       <div className="absolute inset-0 flex items-center justify-center bg-background/75 backdrop-blur-sm">
@@ -258,7 +255,6 @@ export function WishlistClient() {
                         variant="outline"
                         onClick={() => {
                           toggleWishlist(p.id);
-                          toast.success('Removed from wishlist');
                         }}
                         className="h-8 px-2.5 rounded-xl text-[11px] text-muted-foreground hover:text-destructive"
                         aria-label={`Remove ${p.name}`}

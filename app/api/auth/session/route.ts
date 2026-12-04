@@ -1,3 +1,4 @@
+
 import { NextResponse } from 'next/server';
 import {
   extractPortalCookie,
@@ -8,79 +9,136 @@ import {
 } from '@/lib/session-token';
 import {
   ADMIN_PW_COOKIE_NAME,
+  createAdminPendingToken,
+  createOtpSessionToken,
   extractCookieValue,
+  generateNumericOtp,
+  setOtp,
   verifyAdminPasswordOverrideToken,
+  verifyAdminPendingToken,
+  verifyOtp,
 } from '@/lib/otp-store';
+import {
+  checkTwilioVerifyCode,
+  dispatchOtpCode,
+  getAllowedAdminEmails,
+  maskDestination,
+} from '@/lib/mail-otp';
 import { verifyDealerLoginInServerDb } from '@/lib/server-db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const ADMIN_EMAILS = [
-  'admin@dealerconnect.ai',
-  'admin@demo.in',
-  'admin@dealerconnectai.com',
-];
+const ADMIN_OTP_COOKIE = 'dc_admin_otp_pending';
+const ADMIN_PW_PENDING_COOKIE = 'dc_admin_pw_pending';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
 };
 
-function cookieOptions(maxAge: number) {
+const SESSION_MAX_AGE = {
+  customer: 14 * 24 * 60 * 60,
+  dealer: 7 * 24 * 60 * 60,
+  admin: 7 * 24 * 60 * 60,
+};
+
+function cookieOptions(maxAge?: number) {
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge,
+    ...(typeof maxAge === 'number' ? { maxAge } : {}),
   };
 }
 
+function jsonError(message: string, status: number) {
+  return NextResponse.json(
+    { error: message },
+    { status, headers: NO_STORE_HEADERS }
+  );
+}
+
+function normalizeEmail(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : 'Session authentication failed';
+}
+
 /**
- * Inspect independent portal authentication status via its own HTTP-only cookie.
  * GET /api/auth/session?portal=customer|dealer|admin
+ *
+ * Returns the authentication status of an individual portal
+ * or all three independent portal sessions.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const portalParam = url.searchParams.get('portal');
+  const cookieHeader = request.headers.get('cookie');
 
   if (portalParam) {
     if (!isValidPortalRole(portalParam)) {
-      return NextResponse.json(
-        { error: 'Invalid portal identifier' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
+      return jsonError('Invalid portal identifier', 400);
     }
-    const token = extractPortalCookie(request.headers.get('cookie'), portalParam);
+
+    const token = extractPortalCookie(cookieHeader, portalParam);
     const verified = verifyPortalSession(token, portalParam);
+
     if (!verified) {
       return NextResponse.json(
-        { authenticated: false, portal: portalParam },
-        { status: 401, headers: NO_STORE_HEADERS }
+        {
+          authenticated: false,
+          portal: portalParam,
+        },
+        {
+          status: 401,
+          headers: NO_STORE_HEADERS,
+        }
       );
     }
-    if (portalParam === 'dealer' && verified.dealerStatus !== 'approved') {
+
+    if (
+      portalParam === 'dealer' &&
+      verified.dealerStatus !== 'approved'
+    ) {
       return NextResponse.json(
-        { authenticated: false, portal: 'dealer', error: 'Dealer account is not approved' },
-        { status: 403, headers: NO_STORE_HEADERS }
+        {
+          authenticated: false,
+          portal: 'dealer',
+          error: 'Dealer account is not approved',
+        },
+        {
+          status: 403,
+          headers: NO_STORE_HEADERS,
+        }
       );
     }
+
     return NextResponse.json(
-      { authenticated: true, portal: portalParam, session: verified },
+      {
+        authenticated: true,
+        portal: portalParam,
+        session: verified,
+      },
       { headers: NO_STORE_HEADERS }
     );
   }
 
-  // Return independent status for each portal without cross-contamination
-  const cookieHeader = request.headers.get('cookie');
+  // Check each portal using its own independent cookie.
   const customerSession = verifyPortalSession(
     extractPortalCookie(cookieHeader, 'customer'),
     'customer'
   );
+
   const dealerSession = verifyPortalSession(
     extractPortalCookie(cookieHeader, 'dealer'),
     'dealer'
   );
+
   const adminSession = verifyPortalSession(
     extractPortalCookie(cookieHeader, 'admin'),
     'admin'
@@ -89,12 +147,18 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       sessions: {
-        customer: customerSession ? { authenticated: true, ...customerSession } : { authenticated: false },
+        customer: customerSession
+          ? { authenticated: true, ...customerSession }
+          : { authenticated: false },
+
         dealer:
-          dealerSession && dealerSession.dealerStatus === 'approved'
+          dealerSession?.dealerStatus === 'approved'
             ? { authenticated: true, ...dealerSession }
             : { authenticated: false },
-        admin: adminSession ? { authenticated: true, ...adminSession } : { authenticated: false },
+
+        admin: adminSession
+          ? { authenticated: true, ...adminSession }
+          : { authenticated: false },
       },
     },
     { headers: NO_STORE_HEADERS }
@@ -103,141 +167,255 @@ export async function GET(request: Request) {
 
 /**
  * Issue a portal-scoped HMAC HTTP-only cookie after validating portal rules.
- * Never accepts arbitrary client role overrides or modifies other portals' cookies.
+ * - Admin Portal enforces 3-step login: (1) Registered Admin email + Password -> (2) Non-expiring 6-digit OTP to Admin email -> (3) Verify OTP -> Issue Admin session.
+ * - Customer & Dealer Portals remain unchanged.
  */
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const portal = body?.portal;
-    const emailRaw = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const password = typeof body?.password === 'string' ? body.password : '';
-    const sub = typeof body?.sub === 'string' ? body.sub.trim() : '';
+    const body: unknown = await request.json();
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return jsonError('Invalid request body', 400);
+    }
+
+    const data = body as Record<string, unknown>;
+
+    const portal = data.portal;
+    const emailRaw = normalizeEmail(data.email);
+    const password = typeof data.password === 'string' ? data.password : '';
+    const sub = typeof data.sub === 'string' ? data.sub.trim() : '';
+    const step = typeof data.step === 'string' ? data.step.trim() : '';
+    const otpInput = typeof data.otp === 'string' ? data.otp.trim() : '';
 
     if (!isValidPortalRole(portal)) {
-      return NextResponse.json(
-        { error: 'Valid portal (customer, dealer, or admin) is required' },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
-    if (!emailRaw || !emailRaw.includes('@')) {
-      return NextResponse.json(
-        { error: 'Valid account email is required' },
-        { status: 400, headers: NO_STORE_HEADERS }
+      return jsonError(
+        'Valid portal (customer, dealer, or admin) is required',
+        400
       );
     }
 
-    // 1. ADMIN PORTAL AUTHENTICATION
+    if (!emailRaw || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
+      return jsonError('Valid account email is required', 400);
+    }
+
+    // 1. ADMIN PORTAL 3-STEP AUTHENTICATION (Email + Password + Non-Expiring OTP)
     if (portal === 'admin') {
-      if (!ADMIN_EMAILS.includes(emailRaw)) {
-        return NextResponse.json(
-          { error: 'This account does not have admin access.' },
-          { status: 403, headers: NO_STORE_HEADERS }
-        );
+      const allowedAdmins = getAllowedAdminEmails();
+      if (!allowedAdmins.includes(emailRaw)) {
+        return jsonError('This account does not have admin access.', 403);
       }
+
+      const cookieHeader = request.headers.get('cookie');
       const configuredAdminPw = process.env.ADMIN_MASTER_PASSWORD;
       const expectedAdminPw = configuredAdminPw || 'admin123';
-      const overrideCookie = extractCookieValue(request.headers.get('cookie'), ADMIN_PW_COOKIE_NAME);
+      const overrideCookie = extractCookieValue(cookieHeader, ADMIN_PW_COOKIE_NAME);
       const overrideMatch = verifyAdminPasswordOverrideToken(emailRaw, password, overrideCookie);
-      const passwordOk = password === expectedAdminPw || overrideMatch;
-      if (!passwordOk) {
-        return NextResponse.json(
-          { error: 'Invalid admin credentials.' },
-          { status: 401, headers: NO_STORE_HEADERS }
+      const passwordOk = Boolean(password) && (password === expectedAdminPw || overrideMatch);
+
+      // Step 3: Verify non-expiring OTP after password validation
+      if (step === 'verify_otp') {
+        const pwPendingToken = extractCookieValue(cookieHeader, ADMIN_PW_PENDING_COOKIE);
+        const hasVerifiedPassword = passwordOk || verifyAdminPendingToken(pwPendingToken, emailRaw);
+        if (!hasVerifiedPassword) {
+          return jsonError('Please verify your Admin email and password first.', 401);
+        }
+
+        if (!/^\d{6}$/.test(otpInput)) {
+          return jsonError('Please enter the 6-digit Admin verification code.', 400);
+        }
+
+        const pendingOtpCookie = extractCookieValue(cookieHeader, ADMIN_OTP_COOKIE);
+        const twilioValid = await checkTwilioVerifyCode(emailRaw, otpInput);
+        const localValid = verifyOtp(emailRaw, otpInput, pendingOtpCookie, {
+          expectedPurpose: 'admin_login',
+          portal: 'admin',
+          consume: true,
+        });
+
+        if (!twilioValid && !localValid.valid) {
+          return jsonError(localValid.error || 'Invalid 6-digit Admin OTP code.', 401);
+        }
+
+        const token = signPortalSession({
+          role: 'admin',
+          sub: `admin:${emailRaw}`,
+          email: emailRaw,
+        });
+        const response = NextResponse.json(
+          { success: true, portal: 'admin', email: emailRaw },
+          { headers: NO_STORE_HEADERS }
         );
+        response.cookies.set(
+          PORTAL_COOKIE_NAMES.admin,
+          token,
+          cookieOptions(SESSION_MAX_AGE.admin)
+        );
+        response.cookies.set(ADMIN_OTP_COOKIE, '', cookieOptions(0));
+        response.cookies.set(ADMIN_PW_PENDING_COOKIE, '', cookieOptions(0));
+        return response;
       }
 
-      const token = signPortalSession({
-        role: 'admin',
-        sub: `admin:${emailRaw}`,
-        email: emailRaw,
+      // Step 1 / Step 2 (resend): Validate password, then dispatch non-expiring 6-digit OTP to registered Admin Gmail
+      const pwPendingToken = extractCookieValue(cookieHeader, ADMIN_PW_PENDING_COOKIE);
+      const allowResend = step === 'resend_otp' && verifyAdminPendingToken(pwPendingToken, emailRaw);
+
+      if (!passwordOk && !allowResend) {
+        return jsonError('Invalid admin credentials.', 401);
+      }
+
+      const otp = generateNumericOtp();
+      // ttlMinutes: null -> OTP MUST NOT expire automatically
+      setOtp(emailRaw, otp, 'email', {
+        ttlMinutes: null,
+        purpose: 'admin_login',
+        portal: 'admin',
       });
-      const res = NextResponse.json(
-        { success: true, portal: 'admin', email: emailRaw },
-        { headers: NO_STORE_HEADERS }
+
+      const { deliveredVia } = await dispatchOtpCode({
+        identifier: emailRaw,
+        otp,
+        purpose: 'admin_login',
+        portal: 'admin',
+        channel: 'email',
+      });
+
+      const otpSessionToken = createOtpSessionToken(emailRaw, otp, 'email', {
+        ttlMinutes: null,
+        purpose: 'admin_login',
+        portal: 'admin',
+      });
+      const pwVerifiedToken = createAdminPendingToken(emailRaw);
+
+      const response = NextResponse.json(
+        {
+          success: true,
+          otpRequired: true,
+          portal: 'admin',
+          maskedDestination: maskDestination(emailRaw),
+          deliveredVia,
+          message: `6-digit Admin verification code sent to ${maskDestination(emailRaw)}.`,
+        },
+        { status: 202, headers: NO_STORE_HEADERS }
       );
-      res.cookies.set(PORTAL_COOKIE_NAMES.admin, token, cookieOptions(7 * 24 * 60 * 60));
-      return res;
+      // Long-lived cookie (no short TTL expiry) so OTP remains valid until verified or replaced
+      response.cookies.set(ADMIN_OTP_COOKIE, otpSessionToken, cookieOptions(365 * 24 * 60 * 60));
+      response.cookies.set(ADMIN_PW_PENDING_COOKIE, pwVerifiedToken, cookieOptions(365 * 24 * 60 * 60));
+      return response;
     }
 
-    // 2. DEALER PORTAL AUTHENTICATION (approved dealers only)
+    // -----------------------------------------------
+    // 2. DEALER AUTHENTICATION (Approved dealers only)
+    // -----------------------------------------------
     if (portal === 'dealer') {
       if (!password) {
-        return NextResponse.json(
-          { error: 'Dealer password is required.' },
-          { status: 401, headers: NO_STORE_HEADERS }
-        );
+        return jsonError('Dealer password is required.', 401);
       }
 
       const verification = verifyDealerLoginInServerDb(emailRaw, password);
+
       if (!verification.ok || !verification.dealer) {
-        const statusCode = verification.error?.toLowerCase().includes('password') ? 401 : 403;
-        return NextResponse.json(
-          { error: verification.error || 'Only approved dealers can access the Dealer Dashboard.' },
-          { status: statusCode, headers: NO_STORE_HEADERS }
+        const statusCode =
+          verification.error?.toLowerCase().includes('password') ? 401 : 403;
+
+        return jsonError(
+          verification.error || 'Only approved dealers can access the Dealer Dashboard.',
+          statusCode
         );
       }
 
       const dealer = verification.dealer;
+
+      if (dealer.status !== 'approved') {
+        return jsonError('Dealer account is not approved.', 403);
+      }
+
+      const dealerEmail = dealer.email.toLowerCase();
+
       const token = signPortalSession({
         role: 'dealer',
         sub: dealer.id,
-        email: dealer.email.toLowerCase(),
+        email: dealerEmail,
         dealerId: dealer.id,
         dealerStatus: dealer.status,
       });
-      const res = NextResponse.json(
+
+      const response = NextResponse.json(
         {
           success: true,
           portal: 'dealer',
           dealerId: dealer.id,
-          email: dealer.email.toLowerCase(),
+          email: dealerEmail,
           dealer,
         },
         { headers: NO_STORE_HEADERS }
       );
-      res.cookies.set(PORTAL_COOKIE_NAMES.dealer, token, cookieOptions(7 * 24 * 60 * 60));
-      return res;
+
+      response.cookies.set(
+        PORTAL_COOKIE_NAMES.dealer,
+        token,
+        cookieOptions(SESSION_MAX_AGE.dealer)
+      );
+
+      return response;
     }
 
-    // 3. CUSTOMER PORTAL AUTHENTICATION
+    // -----------------------------------------------
+    // 3. CUSTOMER AUTHENTICATION
+    // -----------------------------------------------
     const customerId = sub || `cust:${emailRaw}`;
+
     const token = signPortalSession({
       role: 'customer',
       sub: customerId,
       email: emailRaw,
     });
-    const res = NextResponse.json(
-      { success: true, portal: 'customer', customerId, email: emailRaw },
+
+    const response = NextResponse.json(
+      {
+        success: true,
+        portal: 'customer',
+        customerId,
+        email: emailRaw,
+      },
       { headers: NO_STORE_HEADERS }
     );
-    res.cookies.set(PORTAL_COOKIE_NAMES.customer, token, cookieOptions(14 * 24 * 60 * 60));
-    return res;
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Session authentication failed' },
-      { status: 500, headers: NO_STORE_HEADERS }
+    response.cookies.set(
+      PORTAL_COOKIE_NAMES.customer,
+      token,
+      cookieOptions(SESSION_MAX_AGE.customer)
     );
+    return response;
+  } catch (error: unknown) {
+    console.error('Portal session authentication failed:', error);
+    return jsonError(getErrorMessage(error), 500);
   }
 }
 
 /**
- * Independent portal logout: deletes ONLY the requested portal's cookie.
+ * DELETE /api/auth/session?portal=customer|dealer|admin
+ *
+ * Logs out only the requested portal.
+ * Other portal cookies remain unchanged.
  */
 export async function DELETE(request: Request) {
   const url = new URL(request.url);
   const portalParam = url.searchParams.get('portal');
 
   if (!isValidPortalRole(portalParam)) {
-    return NextResponse.json(
-      { error: 'Specify ?portal=customer|dealer|admin' },
-      { status: 400, headers: NO_STORE_HEADERS }
-    );
+    return jsonError('Specify ?portal=customer|dealer|admin', 400);
   }
 
-  const res = NextResponse.json(
-    { success: true, loggedOutPortal: portalParam },
+  const response = NextResponse.json(
+    {
+      success: true,
+      loggedOutPortal: portalParam,
+    },
     { headers: NO_STORE_HEADERS }
   );
-  res.cookies.set(PORTAL_COOKIE_NAMES[portalParam], '', cookieOptions(0));
-  return res;
+  response.cookies.set(PORTAL_COOKIE_NAMES[portalParam], '', cookieOptions(0));
+  if (portalParam === 'admin') {
+    response.cookies.set(ADMIN_OTP_COOKIE, '', cookieOptions(0));
+    response.cookies.set(ADMIN_PW_PENDING_COOKIE, '', cookieOptions(0));
+  }
+  return response;
 }

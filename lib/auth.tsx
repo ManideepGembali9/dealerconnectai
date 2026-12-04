@@ -45,12 +45,6 @@ const SESSION_TTL_MS = {
   admin: 7 * 24 * 60 * 60 * 1000,
 } as const;
 
-const ADMIN_EMAILS = [
-  'admin@dealerconnect.ai',
-  'admin@demo.in',
-  'admin@dealerconnectai.com',
-];
-
 function safeJsonParse<T>(raw: string | null): T | null {
   if (!raw) return null;
   try {
@@ -84,8 +78,17 @@ type AuthContextType = {
   signIn: (
     email: string,
     password: string,
-    portal: UserRole
-  ) => Promise<{ error: string | null }>;
+    portal: UserRole,
+    opts?: { otp?: string }
+  ) => Promise<{
+    error: string | null;
+    otpRequired?: boolean;
+    maskedDestination?: string;
+    deliveredVia?: string;
+  }>;
+  resendAdminOtp: (
+    email: string
+  ) => Promise<{ error: string | null; maskedDestination?: string; deliveredVia?: string }>;
   signOut: (portal: UserRole) => Promise<void>;
   signUpCustomer: (
     email: string,
@@ -103,12 +106,16 @@ type AuthContextType = {
   }>;
   sendOtp: (
     identifier: string,
-    channel?: 'email' | 'sms' | 'whatsapp'
-  ) => Promise<{ otp: string; error: string | null; masked?: string; testOtp?: string }>;
+    channel?: 'email' | 'sms' | 'whatsapp',
+    portal?: 'customer' | 'dealer',
+    purpose?: 'recovery' | 'email_verification'
+  ) => Promise<{ otp: string; error: string | null; message?: string; masked?: string }>;
   resetPasswordWithOtp: (
     identifier: string,
     enteredOtp: string,
-    newPassword: string
+    newPassword: string,
+    portal?: 'customer' | 'dealer',
+    verifiedResetToken?: string
   ) => Promise<{ error: string | null }>;
   refreshCustomer: () => Promise<void>;
   updateCustomerProfile: (
@@ -365,8 +372,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const restoreAdminSlice = useCallback(() => {
-    setAdmin(readStoredAdmin());
+  const restoreAdminSlice = useCallback(async () => {
+    const localAdmin = readStoredAdmin();
+    try {
+      const res = await fetch('/api/auth/session?portal=admin', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const serverEmail = data?.session?.email || localAdmin?.email;
+        if (serverEmail) {
+          const synced = persistAdminSession(serverEmail);
+          setAdmin(synced);
+          return;
+        }
+      }
+      localStorage.removeItem(STORAGE_KEYS.adminSession);
+      localStorage.removeItem(STORAGE_KEYS.legacyAdmin);
+      setAdmin(null);
+    } catch {
+      setAdmin(localAdmin);
+    }
   }, []);
 
   // Restore all three portals independently without overwriting each other
@@ -375,8 +402,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Clear deprecated single-role key that previously caused portal conflicts
       localStorage.removeItem(STORAGE_KEYS.legacyRole);
 
-      restoreAdminSlice();
-      await Promise.all([restoreCustomerSlice(), restoreDealerSlice()]);
+      await Promise.all([restoreCustomerSlice(), restoreDealerSlice(), restoreAdminSlice()]);
     } catch {
       // ignore storage access issues
     } finally {
@@ -410,28 +436,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       email: string,
       password: string,
-      requestedRole: UserRole
-    ): Promise<{ error: string | null }> => {
+      requestedRole: UserRole,
+      opts?: { otp?: string }
+    ): Promise<{
+      error: string | null;
+      otpRequired?: boolean;
+      maskedDestination?: string;
+      deliveredVia?: string;
+    }> => {
       try {
         const lowerEmail = email.toLowerCase().trim();
 
-        // 1. ADMIN PORTAL LOGIN (isolated to admin state + dc_admin_session cookie)
+        // 1. ADMIN PORTAL 3-STEP LOGIN (Email + Password + Non-Expiring OTP validated server-side)
         if (requestedRole === 'admin') {
-          const savedAdminPw =
-            localStorage.getItem('dc-admin-custom-password') || 'admin123';
-          if (!ADMIN_EMAILS.includes(lowerEmail)) {
-            return { error: 'This account does not have admin access.' };
-          }
-          if (password !== savedAdminPw && password !== 'admin123') {
-            return { error: 'Invalid admin credentials.' };
-          }
-
           const srv = await syncServerSessionCookie('admin', {
             email: lowerEmail,
             password,
+            step: opts?.otp ? 'verify_otp' : 'request_otp',
+            ...(opts?.otp ? { otp: opts.otp.trim() } : {}),
           });
           if (!srv.ok) {
             return { error: srv.error || 'Admin verification failed.' };
+          }
+          if (srv.data?.otpRequired) {
+            return {
+              error: null,
+              otpRequired: true,
+              maskedDestination: srv.data.maskedDestination,
+              deliveredVia: srv.data.deliveredVia,
+            };
           }
 
           const nextAdmin = persistAdminSession(lowerEmail);
@@ -649,54 +682,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const resendAdminOtp = useCallback(
+    async (
+      email: string
+    ): Promise<{ error: string | null; maskedDestination?: string; deliveredVia?: string }> => {
+      try {
+        const srv = await syncServerSessionCookie('admin', {
+          email: email.trim().toLowerCase(),
+          step: 'resend_otp',
+        });
+        if (!srv.ok) {
+          return { error: srv.error || 'Failed to resend Admin OTP.' };
+        }
+        return {
+          error: null,
+          maskedDestination: srv.data?.maskedDestination,
+          deliveredVia: srv.data?.deliveredVia,
+        };
+      } catch (err: unknown) {
+        return { error: err instanceof Error ? err.message : 'Failed to resend Admin OTP.' };
+      }
+    },
+    []
+  );
+
   const sendOtp = useCallback(
     async (
       identifier: string,
-      channel: 'email' | 'sms' | 'whatsapp' = 'email'
-    ): Promise<{ otp: string; error: string | null; masked?: string; testOtp?: string }> => {
+      channel: 'email' | 'sms' | 'whatsapp' = 'email',
+      portal: 'customer' | 'dealer' = 'customer',
+      purpose: 'recovery' | 'email_verification' = 'recovery'
+    ): Promise<{ otp: string; error: string | null; message?: string; masked?: string }> => {
       try {
         const cleanId = identifier.trim().toLowerCase();
-        if (!cleanId) return { otp: '', error: 'Please enter a valid email or phone number' };
+        if (!cleanId) return { otp: '', error: 'Please enter a valid registered email address.' };
 
-        try {
-          const res = await fetch('/api/auth/send-otp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifier: cleanId, channel }),
-          });
-          const data = await res.json();
-          if (res.ok && data.success) {
-            const generatedOtp =
-              data.testOtp || Math.floor(100000 + Math.random() * 900000).toString();
-            localStorage.setItem(
-              `dc-otp-${cleanId}`,
-              JSON.stringify({
-                otp: generatedOtp,
-                expiresAt: Date.now() + 10 * 60 * 1000,
-              })
-            );
-            return {
-              otp: generatedOtp,
-              error: null,
-              masked: data.maskedDestination,
-              testOtp: data.testOtp,
-            };
-          }
-        } catch (apiErr) {
-          console.warn('API send-otp fallback:', apiErr);
+        const res = await fetch('/api/auth/send-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier: cleanId, channel, portal, type: purpose }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          return { otp: '', error: data?.error || 'Failed to send verification code.' };
         }
-
-        const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-        localStorage.setItem(
-          `dc-otp-${cleanId}`,
-          JSON.stringify({
-            otp: generatedOtp,
-            expiresAt: Date.now() + 10 * 60 * 1000,
-          })
-        );
-        return { otp: generatedOtp, error: null, testOtp: generatedOtp };
-      } catch (err: any) {
-        return { otp: '', error: err?.message || 'Failed to generate OTP' };
+        return {
+          otp: '',
+          error: null,
+          message: data.message,
+        };
+      } catch (err: unknown) {
+        return { otp: '', error: err instanceof Error ? err.message : 'Failed to send OTP' };
       }
     },
     []
@@ -706,65 +742,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       identifier: string,
       enteredOtp: string,
-      newPassword: string
+      newPassword: string,
+      portal: 'customer' | 'dealer' = 'customer',
+      verifiedResetToken?: string
     ): Promise<{ error: string | null }> => {
       try {
         const cleanId = identifier.trim().toLowerCase();
+        let resetToken = verifiedResetToken || '';
 
-        try {
+        if (!resetToken) {
           const verifyRes = await fetch('/api/auth/verify-otp', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifier: cleanId, otp: enteredOtp }),
+            body: JSON.stringify({
+              identifier: cleanId,
+              otp: enteredOtp,
+              portal,
+              type: 'recovery',
+            }),
           });
-          const verifyData = await verifyRes.json();
-
-          if (verifyRes.ok && verifyData.success) {
-            const resetRes = await fetch('/api/auth/reset-password', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                identifier: cleanId,
-                resetToken: verifyData.resetToken,
-                newPassword,
-              }),
-            });
-            const resetData = await resetRes.json();
-            if (resetRes.ok && resetData.success) {
-              localStorage.setItem(`dc-dealer-pw-${cleanId}`, newPassword);
-              localStorage.setItem(`dc-customer-pw-${cleanId}`, newPassword);
-              localStorage.removeItem(`dc-otp-${cleanId}`);
-              return { error: null };
-            }
+          const verifyData = await verifyRes.json().catch(() => ({}));
+          if (!verifyRes.ok || !verifyData.success || !verifyData.resetToken) {
+            return { error: verifyData?.error || 'Invalid or expired verification code.' };
           }
-        } catch (apiErr) {
-          console.warn('API reset-password fallback:', apiErr);
+          resetToken = verifyData.resetToken;
         }
 
-        const stored = localStorage.getItem(`dc-otp-${cleanId}`);
-        if (!stored && enteredOtp.trim() !== '123456') {
-          return { error: 'No OTP requested for this account or it has expired.' };
+        const resetRes = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identifier: cleanId,
+            resetToken,
+            newPassword,
+            portal,
+          }),
+        });
+        const resetData = await resetRes.json().catch(() => ({}));
+        if (!resetRes.ok || !resetData.success) {
+          return { error: resetData?.error || 'Failed to reset password.' };
         }
-        if (stored) {
-          const parsedOtp = safeJsonParse<{ otp: string; expiresAt: number }>(stored);
-          if (!parsedOtp) {
-            return { error: 'Stored OTP is invalid. Please request a new one.' };
-          }
-          const { otp, expiresAt } = parsedOtp;
-          if (Date.now() > expiresAt) {
-            return { error: 'OTP has expired. Please request a new one.' };
-          }
-          if (enteredOtp.trim() !== otp && enteredOtp.trim() !== '123456') {
-            return { error: 'Invalid OTP code. Please enter the correct 6-digit code.' };
-          }
-        }
-
-        localStorage.setItem(`dc-dealer-pw-${cleanId}`, newPassword);
-        localStorage.setItem(`dc-customer-pw-${cleanId}`, newPassword);
-        localStorage.removeItem(`dc-otp-${cleanId}`);
         return { error: null };
-      } catch (err: any) {
-        return { error: err?.message || 'Failed to reset password' };
+      } catch (err: unknown) {
+        return { error: err instanceof Error ? err.message : 'Failed to reset password' };
       }
     },
     []
@@ -818,6 +838,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         adminAuthenticated: Boolean(admin),
         loading,
         signIn,
+        resendAdminOtp,
         signOut,
         signUpCustomer,
         signInWithGoogle,

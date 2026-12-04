@@ -74,7 +74,6 @@ export function ProductDetailClient({ id }: { id: string }) {
   const [allVariants, setAllVariants] = useState<Product[]>([]);
   const [allApprovedDealers, setAllApprovedDealers] = useState<Dealer[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [canReview, setCanReview] = useState(false);
   const [alreadyReviewed, setAlreadyReviewed] = useState(false);
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [reportingId, setReportingId] = useState<string | null>(null);
@@ -107,7 +106,6 @@ export function ProductDetailClient({ id }: { id: string }) {
       const revData = await fetchReviewsForProduct(id);
       if (seq === reviewsReqSeqRef.current) {
         setReviews(revData.reviews);
-        setCanReview(revData.canReview);
         setAlreadyReviewed(revData.alreadyReviewed);
       }
     } catch {
@@ -132,7 +130,6 @@ export function ProductDetailClient({ id }: { id: string }) {
         setAllApprovedDealers(dealers);
         if (seq === reviewsReqSeqRef.current) {
           setReviews(revData.reviews);
-          setCanReview(revData.canReview);
           setAlreadyReviewed(revData.alreadyReviewed);
         }
       }
@@ -1089,24 +1086,6 @@ export function ProductDetailClient({ id }: { id: string }) {
                           </Button>
                         </div>
                       )}
-                    </div>
-                  ) : !editingReviewId && !canReview ? (
-                    <div className="space-y-3 text-xs text-muted-foreground">
-                      <p>
-                        Verified Customer Interaction Required: Send a product enquiry to{' '}
-                        <span className="font-semibold text-foreground">{dealer?.shop_name || 'the dealer'}</span> first to unlock verified reviews.
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full"
-                        onClick={() => {
-                          setEnquiryTargetDealer(dealer ?? null);
-                          setEnquiryModalOpen(true);
-                        }}
-                      >
-                        Send Enquiry First
-                      </Button>
                     </div>
                   ) : (
                     <div className="space-y-3">

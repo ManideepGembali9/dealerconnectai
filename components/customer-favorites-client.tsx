@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Heart, Trash2, Store, Package, Star, X } from 'lucide-react';
+import { Heart, Store, Package, Star, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -112,7 +112,7 @@ export function CustomerFavoritesClient() {
                       <p className="text-xs text-muted-foreground">{d.city}, {d.state}</p>
                       <div className="mt-1 flex items-center gap-1"><Star className="h-3 w-3 fill-foreground text-foreground" /><span className="text-xs">{d.rating.toFixed(1)} ({d.rating_count})</span></div>
                     </div>
-                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => removeFavorite(d.id, 'dealer')}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                    <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => removeFavorite(d.id, 'dealer')}><X className="h-4 w-4 text-destructive" /></Button>
                   </div>
                   <Link href={`/dealer/${d.id}`} className="mt-3 block"><Button size="sm" variant="outline" className="w-full">View Dealer</Button></Link>
                 </Card>

@@ -37,7 +37,6 @@ export function CustomerPersonalInfoClient() {
   const [avatarUrl, setAvatarUrl] = useState('');
 
   const [otpSent, setOtpSent] = useState(false);
-  const [otpExpected, setOtpExpected] = useState('');
   const [otpInput, setOtpInput] = useState('');
   const [emailVerifiedNew, setEmailVerifiedNew] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
@@ -87,21 +86,20 @@ export function CustomerPersonalInfoClient() {
     }
     setError(null);
     setSendingOtp(true);
-    const res = await sendOtp(nextEmail, 'email');
+    const res = await sendOtp(nextEmail, 'email', 'customer', 'email_verification');
     setSendingOtp(false);
     if (res.error) {
       setError(res.error);
       return;
     }
     setOtpSent(true);
-    setOtpExpected(res.otp || res.testOtp || '');
-    toast.success('Verification code generated for your email.');
+    toast.success('Verification code sent to your email.');
   };
 
   const handleVerifyOtp = async () => {
     const code = otpInput.trim();
-    if (code.length < 4) {
-      setError('Enter the verification code.');
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the 6-digit verification code sent to your email.');
       return;
     }
     let valid = false;
@@ -109,13 +107,15 @@ export function CustomerPersonalInfoClient() {
       const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: email.trim().toLowerCase(), otp: code }),
+        body: JSON.stringify({
+          identifier: email.trim().toLowerCase(),
+          otp: code,
+          portal: 'customer',
+          type: 'email_verification',
+        }),
       });
       if (res.ok) valid = true;
     } catch {}
-    if (!valid && otpExpected && (code === otpExpected || code === '123456')) {
-      valid = true;
-    }
     if (!valid) {
       setError('Invalid verification code. Please check and try again.');
       return;
@@ -399,11 +399,6 @@ export function CustomerPersonalInfoClient() {
                     </div>
                     {otpSent && !emailVerifiedNew && (
                       <div className="space-y-2">
-                        {otpExpected && (
-                          <p className="text-[11px] font-mono text-muted-foreground">
-                            Test OTP: <span className="text-foreground font-bold">{otpExpected}</span>
-                          </p>
-                        )}
                         <div className="flex items-center gap-2">
                           <Input
                             value={otpInput}

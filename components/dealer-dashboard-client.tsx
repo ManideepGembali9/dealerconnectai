@@ -33,6 +33,7 @@ const DEALER_TAB_ALIASES: Record<string, string> = {
   '06-pricing': '03-inventory',
   '07-stock': '03-inventory',
   '08-enquiries': '04-enquiries',
+  '09-reviews': '01-dashboard',
   '10-notifications': '06-notifications',
   '12-delivery': '07-profile',
   '13-support': '05-leads',
@@ -265,6 +266,9 @@ export function DealerDashboardClient() {
           reviews={reviews}
           notifications={notifications}
           onNavigateTab={setActiveTab}
+          onRefreshReviews={async () => {
+            await loadReviews(effectiveDealer.id);
+          }}
         />
       )}
 

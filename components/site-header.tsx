@@ -48,6 +48,8 @@ export function SiteHeader() {
   const pathname = usePathname();
   const { wishlist, compare, cartCount, location, setLocation, appSettings, t } = useApp();
   const { customer, customerAuthenticated, updateCustomerProfile } = useAuth();
+  void wishlist;
+  void cartCount;
 
   const [locationDialogOpen, setLocationDialogOpen] = useState(false);
   const [pinInput, setPinInput] = useState(location.pinCode || '');
@@ -74,7 +76,6 @@ export function SiteHeader() {
       href: customerAuthenticated ? '/wishlist' : '/customer/login?redirect=/wishlist',
       label: t('wishlist') || 'Wishlist',
       icon: Heart,
-      badge: customerAuthenticated ? wishlist.length : 0,
       isActive: pathname.startsWith('/wishlist'),
     },
     {
@@ -88,7 +89,6 @@ export function SiteHeader() {
       href: customerAuthenticated ? '/cart' : '/customer/login?redirect=/cart',
       label: t('cart') || 'Cart',
       icon: ShoppingCart,
-      badge: customerAuthenticated ? cartCount : 0,
       isActive: pathname.startsWith('/cart'),
     },
     {

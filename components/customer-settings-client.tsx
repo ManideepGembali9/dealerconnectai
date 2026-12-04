@@ -43,7 +43,6 @@ export function CustomerSettingsClient() {
   });
 
   const [otpSent, setOtpSent] = useState(false);
-  const [otpExpected, setOtpExpected] = useState('');
   const [otpInput, setOtpInput] = useState('');
   const [verifyingAccount, setVerifyingAccount] = useState(false);
 
@@ -129,22 +128,21 @@ export function CustomerSettingsClient() {
     setError(null);
     setSuccess(null);
     setVerifyingAccount(true);
-    const res = await sendOtp(customer.email, 'email');
+    const res = await sendOtp(customer.email, 'email', 'customer', 'email_verification');
     setVerifyingAccount(false);
     if (res.error) {
       setError(res.error);
       return;
     }
     setOtpSent(true);
-    setOtpExpected(res.otp || res.testOtp || '');
-    toast.success('Verification OTP sent.');
+    toast.success('Verification OTP sent to your email.');
   };
 
   const handleVerifyAccountOtp = async () => {
     if (!customer) return;
     const code = otpInput.trim();
-    if (code.length < 4) {
-      setError('Please enter the verification code.');
+    if (!/^\d{6}$/.test(code)) {
+      setError('Please enter the 6-digit verification code sent to your email.');
       return;
     }
     let valid = false;
@@ -152,13 +150,15 @@ export function CustomerSettingsClient() {
       const res = await fetch('/api/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: customer.email.toLowerCase().trim(), otp: code }),
+        body: JSON.stringify({
+          identifier: customer.email.toLowerCase().trim(),
+          otp: code,
+          portal: 'customer',
+          type: 'email_verification',
+        }),
       });
       if (res.ok) valid = true;
     } catch {}
-    if (!valid && otpExpected && (code === otpExpected || code === '123456')) {
-      valid = true;
-    }
     if (!valid) {
       setError('Invalid verification code.');
       return;
@@ -246,11 +246,6 @@ export function CustomerSettingsClient() {
 
             {otpSent && !verified && (
               <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-2 text-xs">
-                {otpExpected && (
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    Verification OTP: <strong className="text-foreground">{otpExpected}</strong>
-                  </p>
-                )}
                 <div className="flex items-center gap-2">
                   <Input
                     value={otpInput}

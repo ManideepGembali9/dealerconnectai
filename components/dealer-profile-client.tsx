@@ -1,33 +1,10 @@
 
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ProductCard } from '@/components/product-card';
-import { SendEnquiryDialog } from '@/components/send-enquiry-dialog';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { fetchDealerById, fetchProducts, fetchReviewsForDealer } from '@/lib/data';
-import { apiSync } from '@/lib/api-sync';
-import { useAuth } from '@/lib/auth';
-import { timeAgo } from '@/lib/format';
-import { formatDistance, haversineKm } from '@/lib/geo';
-import { useApp } from '@/lib/providers';
-import {
-  buildCustomerLoginUrl,
-  clearPendingCustomerAction,
-  peekPendingCustomerAction,
-  savePendingCustomerAction,
-} from '@/lib/pending-action';
-import { useRealtimeSync } from '@/lib/realtime-client';
-import type { Dealer, Product, Review } from '@/lib/supabase';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -45,6 +22,40 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
+
+import { ProductCard } from '@/components/product-card';
+import { SendEnquiryDialog } from '@/components/send-enquiry-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+
+import {
+  fetchDealerById,
+  fetchProducts,
+  fetchReviewsForDealer,
+} from '@/lib/data';
+import { apiSync } from '@/lib/api-sync';
+import { useAuth } from '@/lib/auth';
+import { timeAgo } from '@/lib/format';
+import { formatDistance, haversineKm } from '@/lib/geo';
+import { useApp } from '@/lib/providers';
+import {
+  buildCustomerLoginUrl,
+  clearPendingCustomerAction,
+  peekPendingCustomerAction,
+  savePendingCustomerAction,
+} from '@/lib/pending-action';
+import { useRealtimeSync } from '@/lib/realtime-client';
+import type { Dealer, Product, Review } from '@/lib/supabase';
+import { cn } from '@/lib/utils';
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
@@ -78,8 +89,6 @@ export function DealerProfileClient({ id }: { id: string }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
 
-  const [canReview, setCanReview] = useState(false);
-
   const [shopReviewForm, setShopReviewForm] = useState({
     rating: 5,
     comment: '',
@@ -106,16 +115,15 @@ export function DealerProfileClient({ id }: { id: string }) {
         typeof window !== 'undefined'
           ? apiSync.fetchReviews({ dealerId: id })
           : fetchReviewsForDealer(id).then((list) => ({
-              reviews: list,
-              canReview: false,
-              alreadyReviewed: false,
-            })),
+            reviews: list,
+            canReview: false,
+            alreadyReviewed: false,
+          })),
       ]);
 
       setDealer(dealerData);
       setProducts(productData);
       setReviews(reviewResponse.reviews || []);
-      setCanReview(Boolean(reviewResponse.canReview));
     } catch (error) {
       console.error('Failed to load dealer profile:', error);
       toast.error('Unable to load shop information.');
@@ -128,14 +136,16 @@ export function DealerProfileClient({ id }: { id: string }) {
     setLoading(true);
     void loadDealerData();
 
-    const handleStorage = () => {
+    const handleSync = () => {
       void loadDealerData();
     };
 
-    window.addEventListener('storage', handleStorage);
+    window.addEventListener('dc-sync-event', handleSync);
+    window.addEventListener('storage', handleSync);
 
     return () => {
-      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('dc-sync-event', handleSync);
+      window.removeEventListener('storage', handleSync);
     };
   }, [id, loadDealerData]);
 
@@ -199,15 +209,15 @@ export function DealerProfileClient({ id }: { id: string }) {
 
   const distance =
     dealer.map_lat != null &&
-    dealer.map_lng != null &&
-    location.lat != null &&
-    location.lng != null
+      dealer.map_lng != null &&
+      location.lat != null &&
+      location.lng != null
       ? haversineKm(
-          location.lat,
-          location.lng,
-          dealer.map_lat,
-          dealer.map_lng
-        )
+        location.lat,
+        location.lng,
+        dealer.map_lat,
+        dealer.map_lng
+      )
       : null;
 
   const isSaved = saved.includes(dealer.id);
@@ -215,24 +225,24 @@ export function DealerProfileClient({ id }: { id: string }) {
   const avgReviewRating =
     reviews.length > 0
       ? Number(
-          (
-            reviews.reduce(
-              (total, review) => total + Number(review.rating || 0),
-              0
-            ) / reviews.length
-          ).toFixed(1)
-        )
+        (
+          reviews.reduce(
+            (total, review) => total + Number(review.rating || 0),
+            0
+          ) / reviews.length
+        ).toFixed(1)
+      )
       : Number(dealer.rating || 0);
 
   const myShopReview = customer
     ? reviews.find(
-        (review) =>
-          (review.target_type === 'dealer' || !review.product_id) &&
-          (review.customer_id === customer.id ||
-            (customer.email &&
-              review.customer_email?.toLowerCase() ===
-                customer.email.toLowerCase()))
-      ) || null
+      (review) =>
+        (review.target_type === 'dealer' || !review.product_id) &&
+        (review.customer_id === customer.id ||
+          (customer.email &&
+            review.customer_email?.toLowerCase() ===
+            customer.email.toLowerCase()))
+    ) || null
     : null;
 
   const handleSubmitShopReview = async () => {
@@ -746,22 +756,6 @@ export function DealerProfileClient({ id }: { id: string }) {
                         </Button>
                       </div>
                     </div>
-                  ) : !editingReviewId && !canReview ? (
-                    <div className="space-y-2 text-xs text-muted-foreground">
-                      <p>
-                        Verified interaction required: Send an enquiry to{' '}
-                        {dealer.shop_name} before reviewing this shop.
-                      </p>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full"
-                        onClick={() => setEnquiryOpen(true)}
-                      >
-                        Send Enquiry First
-                      </Button>
-                    </div>
                   ) : (
                     <>
                       <div>
@@ -861,19 +855,22 @@ export function DealerProfileClient({ id }: { id: string }) {
                 ) : reviews.map((rev) => {
                   const isOwn = Boolean(
                     customer &&
-                      (rev.customer_id === customer.id ||
-                        (customer.email && rev.customer_email?.toLowerCase() === customer.email.toLowerCase()))
+                    (rev.customer_id === customer.id ||
+                      (customer.email && rev.customer_email?.toLowerCase() === customer.email.toLowerCase()))
                   );
                   return (
                     <Card key={rev.id} className="p-4 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary">
-                            {(rev.customer_name || 'C')[0]}
-                          </div>
-                          <div className="min-w-0">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary">{rev.customer_name[0]}</div>
+                          <div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="text-sm font-medium">{rev.customer_name || 'Customer'}</p>
+                              <Badge variant="outline" className="text-[10px] text-foreground border-border">
+                                {rev.product_id
+                                  ? products.find((p) => p.id === rev.product_id)?.name || 'Product Review'
+                                  : 'Shop Review'}
+                              </Badge>
                               {rev.is_verified_interaction && (
                                 <Badge variant="outline" className="text-[10px] text-foreground border-border">Verified</Badge>
                               )}
@@ -881,25 +878,10 @@ export function DealerProfileClient({ id }: { id: string }) {
                             <p className="text-xs text-muted-foreground">{timeAgo(rev.created_at)}</p>
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <div className="flex gap-0.5">
-                            {[1, 2, 3, 4, 5].map((i) => (
-                              <Star
-                                key={i}
-                                className={cn(
-                                  'h-3.5 w-3.5',
-                                  i <= rev.rating ? 'fill-foreground text-foreground' : 'text-muted-foreground/30'
-                                )}
-                              />
-                            ))}
-                          </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex gap-0.5">{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={cn('h-3.5 w-3.5', i <= rev.rating ? 'fill-warning text-warning' : 'text-muted-foreground/30')} />)}</div>
                           {isOwn && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 px-2 text-xs text-destructive"
-                              onClick={() => handleDeleteShopReview(rev.id)}
-                            >
+                            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={() => handleDeleteShopReview(rev.id)}>
                               Delete
                             </Button>
                           )}
