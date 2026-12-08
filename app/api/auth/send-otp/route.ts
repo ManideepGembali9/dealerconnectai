@@ -7,7 +7,7 @@ import {
   getOtpResendCooldownSeconds,
   setOtp,
 } from '@/lib/otp-store';
-import { dispatchOtpCode, isSmtpConfigured } from '@/lib/mail-otp';
+import { dispatchOtpCode, inspectSmtpEnvStatus } from '@/lib/mail-otp';
 import { getServerDb } from '@/lib/server-db';
 import { findSupabaseCustomerByEmail, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 
@@ -62,17 +62,31 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!isSmtpConfigured()) {
+    const smtpStatus = inspectSmtpEnvStatus();
+    if (!smtpStatus.configured) {
+      const problemVars = [
+        ...smtpStatus.missingRequired,
+        ...smtpStatus.invalidEnvVars.filter((v) => v === 'GMAIL_USER'),
+      ];
+      console.error('[AUTH-OTP] /api/auth/send-otp aborted: incomplete SMTP environment variables:', {
+        portal: portalRaw,
+        missingRequiredEnvVars: smtpStatus.missingRequired,
+        invalidEnvVars: smtpStatus.invalidEnvVars,
+        missingOptionalEnvVars: smtpStatus.missingOptional,
+      });
       return NextResponse.json(
         {
-          error:
-            'Email OTP service is not configured. Please set GMAIL_USER and GMAIL_APP_PASSWORD on the server.',
+          error: `Email OTP service is not configured. Missing or invalid server environment variables: ${problemVars.join(', ')}.`,
         },
         { status: 503, headers: NO_STORE_HEADERS }
       );
     }
 
     if (portalRaw === 'customer' && !isSupabaseAdminConfigured()) {
+      console.error('[AUTH-OTP] /api/auth/send-otp aborted: missing required environment variable:', {
+        portal: portalRaw,
+        missingRequiredEnvVars: ['SUPABASE_SERVICE_ROLE_KEY'],
+      });
       return NextResponse.json(
         {
           error:
@@ -200,7 +214,14 @@ export async function POST(request: Request) {
     });
 
     return response;
-  } catch {
+  } catch (err: unknown) {
+    const code =
+      typeof (err as { code?: unknown })?.code === 'string'
+        ? (err as { code: string }).code
+        : 'UNKNOWN';
+    const message =
+      err instanceof Error ? err.message.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, '[redacted-email]') : 'Unexpected error';
+    console.error('[AUTH-OTP] Unexpected /api/auth/send-otp failure:', { code, message });
     return NextResponse.json(
       { error: 'Unable to send OTP verification code.' },
       { status: 500, headers: NO_STORE_HEADERS }
