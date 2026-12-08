@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dispatchOtpCode, inspectSmtpEnvStatus } from '@/lib/mail-otp';
+import { dispatchOtpCode, inspectResendEnvStatus } from '@/lib/mail-otp';
 import {
   checkDbOtpRateLimit,
   createOtpSessionToken,
@@ -37,7 +37,7 @@ function getClientIp(request: Request): string {
 /**
  * POST /api/auth/send-otp
  * Generates a CSPRNG 6-digit Forgot Password OTP for Customer or Dealer accounts,
- * dispatches it via Nodemailer SMTP, and persists only its cryptographic hash in Postgres.
+ * dispatches it via the Resend SDK, and persists only its cryptographic hash in Postgres.
  */
 export async function POST(request: Request) {
   try {
@@ -87,27 +87,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const smtpStatus = inspectSmtpEnvStatus();
-    if (!smtpStatus.configured) {
+    const resendStatus = inspectResendEnvStatus();
+    if (!resendStatus.configured) {
       const problemVars = Array.from(
-        new Set([...smtpStatus.missingRequired, ...smtpStatus.invalidEnvVars])
+        new Set([...resendStatus.missingRequired, ...resendStatus.invalidEnvVars])
       );
-      console.error('[AUTH-OTP] /api/auth/send-otp aborted: incomplete SMTP configuration:', {
-        configured: smtpStatus.configured,
-        host: smtpStatus.host,
-        port: smtpStatus.port,
-        secure: smtpStatus.secure,
-        userMasked: smtpStatus.userMasked,
-        fromMasked: smtpStatus.fromMasked,
-        envVarsUsed: smtpStatus.envVarsUsed,
-        missingRequired: smtpStatus.missingRequired,
-        invalidEnvVars: smtpStatus.invalidEnvVars,
-        warnings: smtpStatus.warnings,
+      console.error('[AUTH-OTP] /api/auth/send-otp aborted: incomplete Resend configuration:', {
+        configured: resendStatus.configured,
+        apiKeyConfigured: resendStatus.apiKeyConfigured,
+        fromMasked: resendStatus.fromMasked,
+        envVarsUsed: resendStatus.envVarsUsed,
+        missingRequired: resendStatus.missingRequired,
+        invalidEnvVars: resendStatus.invalidEnvVars,
+        warnings: resendStatus.warnings,
       });
       return NextResponse.json(
         {
           error: `Email OTP service is not configured. Missing or invalid server environment variables: ${problemVars.join(', ')}.`,
-          code: 'SMTP_NOT_CONFIGURED',
+          code: 'RESEND_NOT_CONFIGURED',
         },
         { status: 503, headers: NO_STORE_HEADERS }
       );
@@ -222,7 +219,7 @@ export async function POST(request: Request) {
         {
           error:
             dispatchResult.error ||
-            'Unable to send OTP verification email via SMTP. Please check server SMTP configuration.',
+            'Unable to send OTP verification email via Resend. Please check server Resend configuration.',
           code: dispatchResult.code || 'OTP_DELIVERY_FAILED',
         },
         { status: dispatchResult.status || 502, headers: NO_STORE_HEADERS }
