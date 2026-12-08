@@ -19,7 +19,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 export function Module14Settings() {
-  const { changePassword, signOut } = useAuth();
+  const { admin, changePassword, signOut } = useAuth();
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
@@ -61,14 +61,6 @@ export function Module14Settings() {
       setPwFeedback({ type: 'error', text: 'New passwords do not match' });
       toast.error('New passwords do not match');
       return;
-    }
-    if (currentPw.trim()) {
-      const storedPw = localStorage.getItem('dc-admin-custom-password') || 'admin123';
-      if (currentPw !== storedPw) {
-        setPwFeedback({ type: 'error', text: 'Current admin password is incorrect' });
-        toast.error('Current admin password is incorrect');
-        return;
-      }
     }
 
     setSavingPw(true);
@@ -152,7 +144,7 @@ export function Module14Settings() {
             <div>
               <Label className="text-xs font-semibold">Authorized Admin Email</Label>
               <Input
-                value="admin@dealerconnect.ai"
+                value={admin?.email || 'Configured via ADMIN_GMAIL'}
                 disabled
                 className="mt-1 h-9 text-xs opacity-70 font-mono"
               />
@@ -195,16 +187,6 @@ export function Module14Settings() {
           </div>
 
           <form onSubmit={handleChangePassword} className="space-y-3 text-xs">
-            {pwFeedback && (
-              <div
-                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${pwFeedback.type === 'success'
-                  ? 'border-border bg-muted text-foreground'
-                  : 'border-destructive/30 bg-destructive/10 text-destructive'
-                  }`}
-              >
-                {pwFeedback.text}
-              </div>
-            )}
             {pwFeedback && (
               <div
                 className={`rounded-lg border px-3 py-2 text-xs font-semibold ${pwFeedback.type === 'success'

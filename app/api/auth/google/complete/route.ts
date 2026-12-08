@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { PORTAL_COOKIE_NAMES, signPortalSession } from '@/lib/session-token';
 import {
-  createSupabaseServerClient,
+  createSupabaseRouteClient,
   syncSupabaseCustomerProfile,
 } from '@/lib/supabase/server';
 
@@ -18,7 +18,7 @@ const NO_STORE_HEADERS = {
  * customer HTTP-only cookie. Never accepts unverified emails or fake logins.
  */
 async function handleVerifiedSupabaseCustomerSession() {
-  const supabase = await createSupabaseServerClient();
+  const { supabase, applyCookies } = await createSupabaseRouteClient();
   if (!supabase) {
     return NextResponse.json(
       { authenticated: false, error: 'Supabase authentication is not configured.' },
@@ -50,6 +50,16 @@ async function handleVerifiedSupabaseCustomerSession() {
       14 * 24 * 60 * 60
     );
 
+    if ((profile.preferences as Record<string, unknown>)?.account_status === 'suspended') {
+      await supabase.auth.signOut().catch(() => {});
+      return applyCookies(
+        NextResponse.json(
+          { authenticated: false, error: 'Your customer account has been suspended.' },
+          { status: 403, headers: NO_STORE_HEADERS }
+        )
+      );
+    }
+
     const res = NextResponse.json(
       {
         authenticated: true,
@@ -68,9 +78,18 @@ async function handleVerifiedSupabaseCustomerSession() {
       maxAge: 14 * 24 * 60 * 60,
     });
 
-    return res;
+    return applyCookies(res);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Customer authentication failed';
+    if (msg.includes('role')) {
+      await supabase.auth.signOut().catch(() => {});
+      return applyCookies(
+        NextResponse.json(
+          { authenticated: false, error: msg },
+          { status: 403, headers: NO_STORE_HEADERS }
+        )
+      );
+    }
     return NextResponse.json(
       { authenticated: false, error: msg },
       { status: 403, headers: NO_STORE_HEADERS }

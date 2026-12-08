@@ -50,7 +50,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
   // Registration Modal State (Opened via in-page button)
   const [regModalOpen, setRegModalOpen] = useState(initialTab === 'register');
 
-  // App-Style OTP Password Recovery State (Nodemailer & Twilio Verify)
+  // Email OTP Password Recovery State (Nodemailer Gmail SMTP)
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotStep, setForgotStep] = useState<'request' | 'otp' | 'new-password' | 'success'>('request');
   const [forgotIdentifier, setForgotIdentifier] = useState('');

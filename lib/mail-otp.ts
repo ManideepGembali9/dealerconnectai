@@ -1,12 +1,6 @@
 import nodemailer from 'nodemailer';
 import { getOtpExpiryMinutes, type OtpPurpose } from './otp-store';
 
-const DEFAULT_ADMIN_EMAILS = [
-  'admin@dealerconnect.ai',
-  'admin@demo.in',
-  'admin@dealerconnectai.com',
-];
-
 export function getAllowedAdminEmails(): string[] {
   const envValues = [
     process.env.ADMIN_GMAIL || '',
@@ -16,9 +10,9 @@ export function getAllowedAdminEmails(): string[] {
     .join(',')
     .split(',')
     .map((e) => e.trim().toLowerCase())
-    .filter((e) => e.includes('@'));
+    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
 
-  return Array.from(new Set([...DEFAULT_ADMIN_EMAILS, ...envValues]));
+  return Array.from(new Set(envValues));
 }
 
 export function maskDestination(identifier: string): string {

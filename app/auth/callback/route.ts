@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
-import { sanitizeCustomerRedirect } from '@/lib/google-oauth';
+import { getSafeRequestOrigin, sanitizeCustomerRedirect } from '@/lib/google-oauth';
 import { PORTAL_COOKIE_NAMES, signPortalSession } from '@/lib/session-token';
 import {
-  getSupabaseServerEnv,
+  createSupabaseRouteClient,
   syncSupabaseCustomerProfile,
 } from '@/lib/supabase/server';
 
@@ -14,16 +12,6 @@ export const runtime = 'nodejs';
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
 };
-
-function getRequestOrigin(request: Request): string {
-  const url = new URL(request.url);
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
-  if (forwardedHost) {
-    return `${forwardedProto}://${forwardedHost}`;
-  }
-  return url.origin;
-}
 
 function redirectToCustomerLoginError(origin: string, code: string, detail?: string): NextResponse {
   const errUrl = new URL('/customer/login', origin);
@@ -42,7 +30,7 @@ function redirectToCustomerLoginError(origin: string, code: string, detail?: str
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const origin = getRequestOrigin(request);
+  const origin = getSafeRequestOrigin(request);
 
   const oauthError = url.searchParams.get('error');
   const oauthErrorDesc = url.searchParams.get('error_description') || undefined;
@@ -55,7 +43,6 @@ export async function GET(request: Request) {
   const safeNext = sanitizeCustomerRedirect(url.searchParams.get('next'), '/');
 
   if (!code) {
-    // Support redirects when Supabase returns to client /customer/callback or missing code
     const fallbackUrl = new URL('/customer/callback', origin);
     if (safeNext && safeNext !== '/') {
       fallbackUrl.searchParams.set('next', safeNext);
@@ -63,35 +50,10 @@ export async function GET(request: Request) {
     return NextResponse.redirect(fallbackUrl, { headers: NO_STORE_HEADERS });
   }
 
-  const env = getSupabaseServerEnv();
-  if (!env) {
+  const { supabase, applyCookies } = await createSupabaseRouteClient();
+  if (!supabase) {
     return redirectToCustomerLoginError(origin, 'supabase_not_configured');
   }
-
-  const cookieStore = await cookies();
-  const pendingCookies: Array<{
-    name: string;
-    value: string;
-    options?: Parameters<typeof cookieStore.set>[2];
-  }> = [];
-
-  const supabase = createServerClient(env.url, env.anonKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll(cookiesToSet) {
-        pendingCookies.push(...cookiesToSet);
-        try {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options);
-          });
-        } catch {
-          // Handled directly on the returned NextResponse below
-        }
-      },
-    },
-  });
 
   try {
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
@@ -114,6 +76,17 @@ export async function GET(request: Request) {
 
     const { profile } = await syncSupabaseCustomerProfile(supabase, user);
 
+    if ((profile.preferences as Record<string, unknown>)?.account_status === 'suspended') {
+      await supabase.auth.signOut().catch(() => {});
+      return applyCookies(
+        redirectToCustomerLoginError(
+          origin,
+          'google_callback_failed',
+          'Your customer account has been suspended.'
+        )
+      );
+    }
+
     const customerToken = signPortalSession(
       {
         role: 'customer',
@@ -125,9 +98,6 @@ export async function GET(request: Request) {
 
     const destination = new URL(safeNext, origin);
     const response = NextResponse.redirect(destination, { headers: NO_STORE_HEADERS });
-    pendingCookies.forEach(({ name, value, options }) => {
-      response.cookies.set(name, value, options);
-    });
     response.cookies.set(PORTAL_COOKIE_NAMES.customer, customerToken, {
       httpOnly: true,
       sameSite: 'lax',
@@ -135,12 +105,12 @@ export async function GET(request: Request) {
       path: '/',
       maxAge: 14 * 24 * 60 * 60,
     });
-    return response;
+    return applyCookies(response);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : undefined;
     if (msg?.includes('role')) {
       await supabase.auth.signOut().catch(() => {});
-      return redirectToCustomerLoginError(origin, 'not_customer_account', msg);
+      return applyCookies(redirectToCustomerLoginError(origin, 'not_customer_account', msg));
     }
     return redirectToCustomerLoginError(origin, 'google_callback_failed', msg);
   }

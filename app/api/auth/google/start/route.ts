@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { sanitizeCustomerRedirect } from '@/lib/google-oauth';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getSafeRequestOrigin, sanitizeCustomerRedirect } from '@/lib/google-oauth';
+import { createSupabaseRouteClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -9,29 +9,15 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
 };
 
-function getRequestOrigin(request: Request): string {
-  const url = new URL(request.url);
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
-  if (forwardedHost) {
-    return `${forwardedProto}://${forwardedHost}`;
-  }
-  return url.origin;
-}
-
-/**
- * Initiates Customer-Only Supabase Google OAuth flow.
- * Never returns simulated accounts or fake pickers.
- */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const origin = getRequestOrigin(request);
+  const origin = getSafeRequestOrigin(request);
   const safeNext = sanitizeCustomerRedirect(url.searchParams.get('next'), '/');
   const wantsJson =
     url.searchParams.get('format') === 'json' ||
     request.headers.get('accept')?.includes('application/json');
 
-  const supabase = await createSupabaseServerClient();
+  const { supabase, applyCookies } = await createSupabaseRouteClient();
   if (!supabase) {
     if (wantsJson) {
       return NextResponse.json(
@@ -69,16 +55,18 @@ export async function GET(request: Request) {
   }
 
   if (wantsJson) {
-    return NextResponse.json(
-      {
-        mode: 'oauth',
-        portal: 'customer',
-        authUrl: data.url,
-        nextPath: safeNext,
-      },
-      { headers: NO_STORE_HEADERS }
+    return applyCookies(
+      NextResponse.json(
+        {
+          mode: 'oauth',
+          portal: 'customer',
+          authUrl: data.url,
+          nextPath: safeNext,
+        },
+        { headers: NO_STORE_HEADERS }
+      )
     );
   }
 
-  return NextResponse.redirect(data.url, { headers: NO_STORE_HEADERS });
+  return applyCookies(NextResponse.redirect(data.url, { headers: NO_STORE_HEADERS }));
 }

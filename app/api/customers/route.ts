@@ -8,6 +8,7 @@ import {
 import { PORTAL_COOKIE_NAMES, signPortalSession } from '@/lib/session-token';
 import { getPinCentroid, isValidIndianPin } from '@/lib/geo';
 import {
+  createSupabaseRouteClient,
   createSupabaseServerClient,
   syncSupabaseCustomerProfile,
 } from '@/lib/supabase/server';
@@ -162,7 +163,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const supabase = await createSupabaseServerClient();
+      const { supabase, applyCookies } = await createSupabaseRouteClient();
       if (!supabase) {
         return NextResponse.json(
           { error: 'Supabase authentication is not configured.' },
@@ -186,28 +187,34 @@ export async function POST(request: Request) {
 
       if (signUpError) {
         const status = signUpError.message.toLowerCase().includes('already') ? 409 : 400;
-        return NextResponse.json(
-          { error: signUpError.message || 'Unable to create customer account.' },
-          { status, headers: NO_STORE_HEADERS }
+        return applyCookies(
+          NextResponse.json(
+            { error: signUpError.message || 'Unable to create customer account.' },
+            { status, headers: NO_STORE_HEADERS }
+          )
         );
       }
 
       if (!signUpData.user) {
-        return NextResponse.json(
-          { error: 'Signup did not return a valid Supabase user.' },
-          { status: 400, headers: NO_STORE_HEADERS }
+        return applyCookies(
+          NextResponse.json(
+            { error: 'Signup did not return a valid Supabase user.' },
+            { status: 400, headers: NO_STORE_HEADERS }
+          )
         );
       }
 
       // If email confirmation is required on Supabase Auth, session will be null until confirmed
       if (!signUpData.session) {
-        return NextResponse.json(
-          {
-            requiresEmailConfirmation: true,
-            message:
-              'Account created! Please check your email inbox and click the confirmation link before signing in.',
-          },
-          { status: 201, headers: NO_STORE_HEADERS }
+        return applyCookies(
+          NextResponse.json(
+            {
+              requiresEmailConfirmation: true,
+              message:
+                'Account created! Please check your email inbox and click the confirmation link before signing in.',
+            },
+            { status: 201, headers: NO_STORE_HEADERS }
+          )
         );
       }
 
@@ -239,7 +246,7 @@ export async function POST(request: Request) {
         { status: 201, headers: NO_STORE_HEADERS }
       );
       res.cookies.set(PORTAL_COOKIE_NAMES.customer, token, cookieOptions(14 * 24 * 60 * 60));
-      return res;
+      return applyCookies(res);
     }
 
     // 2. REAL CUSTOMER LOGIN (Supabase Auth signInWithPassword)
@@ -253,7 +260,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const supabase = await createSupabaseServerClient();
+      const { supabase, applyCookies } = await createSupabaseRouteClient();
       if (!supabase) {
         return NextResponse.json(
           { error: 'Supabase authentication is not configured.' },
@@ -271,15 +278,37 @@ export async function POST(request: Request) {
           signInError?.message?.toLowerCase().includes('confirm')
             ? 'Please verify your email address before signing in.'
             : signInError?.message || 'Invalid email or password.';
-        return NextResponse.json({ error: msg }, { status: 401, headers: NO_STORE_HEADERS });
+        return applyCookies(
+          NextResponse.json({ error: msg }, { status: 401, headers: NO_STORE_HEADERS })
+        );
       }
 
-      const { profile } = await syncSupabaseCustomerProfile(supabase, signInData.user);
+      let profile: CustomerProfile;
+      try {
+        const synced = await syncSupabaseCustomerProfile(supabase, signInData.user);
+        profile = synced.profile;
+      } catch (roleErr: unknown) {
+        await supabase.auth.signOut().catch(() => {});
+        return applyCookies(
+          NextResponse.json(
+            {
+              error:
+                roleErr instanceof Error
+                  ? roleErr.message
+                  : 'This account is not authorized as a Customer.',
+            },
+            { status: 403, headers: NO_STORE_HEADERS }
+          )
+        );
+      }
+
       if ((profile.preferences as Record<string, unknown>)?.account_status === 'suspended') {
         await supabase.auth.signOut().catch(() => {});
-        return NextResponse.json(
-          { error: 'Your customer account has been suspended. Please contact support.' },
-          { status: 403, headers: NO_STORE_HEADERS }
+        return applyCookies(
+          NextResponse.json(
+            { error: 'Your customer account has been suspended. Please contact support.' },
+            { status: 403, headers: NO_STORE_HEADERS }
+          )
         );
       }
 
@@ -296,12 +325,12 @@ export async function POST(request: Request) {
         { headers: NO_STORE_HEADERS }
       );
       res.cookies.set(PORTAL_COOKIE_NAMES.customer, token, cookieOptions(14 * 24 * 60 * 60));
-      return res;
+      return applyCookies(res);
     }
 
     // 3. SERVER-VERIFIED GOOGLE / SUPABASE OAUTH PROFILE SYNC
     if (action === 'google') {
-      const supabase = await createSupabaseServerClient();
+      const { supabase, applyCookies } = await createSupabaseRouteClient();
       if (!supabase) {
         return NextResponse.json(
           { error: 'Supabase authentication is not configured.' },
@@ -324,9 +353,11 @@ export async function POST(request: Request) {
       const { profile, isNewCustomer } = await syncSupabaseCustomerProfile(supabase, user);
       if ((profile.preferences as Record<string, unknown>)?.account_status === 'suspended') {
         await supabase.auth.signOut().catch(() => {});
-        return NextResponse.json(
-          { error: 'Your customer account has been suspended. Please contact support.' },
-          { status: 403, headers: NO_STORE_HEADERS }
+        return applyCookies(
+          NextResponse.json(
+            { error: 'Your customer account has been suspended. Please contact support.' },
+            { status: 403, headers: NO_STORE_HEADERS }
+          )
         );
       }
 
@@ -344,7 +375,7 @@ export async function POST(request: Request) {
         { headers: NO_STORE_HEADERS }
       );
       res.cookies.set(PORTAL_COOKIE_NAMES.customer, token, cookieOptions(14 * 24 * 60 * 60));
-      return res;
+      return applyCookies(res);
     }
 
     // 4. AUTHENTICATED CUSTOMER PROFILE / PASSWORD UPDATE

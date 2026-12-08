@@ -1,8 +1,15 @@
-import { createServerClient } from '@supabase/ssr';
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { mutateServerDb, toPublicCustomerProfile, type CustomerAccountRecord } from '@/lib/server-db';
 import type { CustomerProfile } from '@/lib/types';
+
+export type PendingSupabaseCookie = {
+  name: string;
+  value: string;
+  options: CookieOptions;
+};
 
 export function getSupabaseServerEnv(): { url: string; anonKey: string } | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '';
@@ -39,6 +46,54 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
       },
     },
   });
+}
+
+/**
+ * Route-handler Supabase SSR client that captures auth cookie mutations so
+ * responses (`NextResponse.json` / `NextResponse.redirect`) explicitly attach them.
+ */
+export async function createSupabaseRouteClient(): Promise<{
+  supabase: SupabaseClient | null;
+  applyCookies: (response: NextResponse) => NextResponse;
+}> {
+  const env = getSupabaseServerEnv();
+  if (!env) {
+    return {
+      supabase: null,
+      applyCookies: (response) => response,
+    };
+  }
+
+  const cookieStore = await cookies();
+  const pendingCookies: PendingSupabaseCookie[] = [];
+
+  const supabase = createServerClient(env.url, env.anonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        pendingCookies.push(...cookiesToSet);
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
+          });
+        } catch {
+          // Attached directly onto returned NextResponse below
+        }
+      },
+    },
+  });
+
+  return {
+    supabase,
+    applyCookies: (response: NextResponse) => {
+      pendingCookies.forEach(({ name, value, options }) => {
+        response.cookies.set(name, value, options);
+      });
+      return response;
+    },
+  };
 }
 
 function cleanDisplayNameFromUser(user: User, fallbackEmail: string): string {

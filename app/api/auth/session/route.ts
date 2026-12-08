@@ -1,20 +1,17 @@
 
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import {
-  extractPortalCookie,
   isValidPortalRole,
   PORTAL_COOKIE_NAMES,
   signPortalSession,
-  verifyPortalSession,
 } from '@/lib/session-token';
 import {
-  ADMIN_PW_COOKIE_NAME,
   createAdminPendingToken,
   createOtpSessionToken,
   extractCookieValue,
   generateNumericOtp,
   setOtp,
-  verifyAdminPasswordOverrideToken,
   verifyAdminPendingToken,
   verifyOtp,
 } from '@/lib/otp-store';
@@ -25,7 +22,10 @@ import {
 } from '@/lib/mail-otp';
 import { verifyDealerLoginInServerDb } from '@/lib/server-db';
 import { getResolvedPortalAuth } from '@/lib/server-auth';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import {
+  createSupabaseRouteClient,
+  syncSupabaseCustomerProfile,
+} from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -79,7 +79,6 @@ function getErrorMessage(error: unknown): string {
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const portalParam = url.searchParams.get('portal');
-  const cookieHeader = request.headers.get('cookie');
   const resolved = await getResolvedPortalAuth(request);
 
   if (portalParam) {
@@ -90,7 +89,9 @@ export async function GET(request: Request) {
     const verified =
       portalParam === 'customer'
         ? resolved.customer
-        : verifyPortalSession(extractPortalCookie(cookieHeader, portalParam), portalParam);
+        : portalParam === 'dealer'
+          ? resolved.dealer
+          : resolved.admin;
 
     if (!verified) {
       return NextResponse.json(
@@ -105,10 +106,7 @@ export async function GET(request: Request) {
       );
     }
 
-    if (
-      portalParam === 'dealer' &&
-      verified.dealerStatus !== 'approved'
-    ) {
+    if (portalParam === 'dealer' && verified.dealerStatus !== 'approved') {
       return NextResponse.json(
         {
           authenticated: false,
@@ -132,18 +130,10 @@ export async function GET(request: Request) {
     );
   }
 
-  // Check each portal using its own independent session.
+  // Check each portal using its own independent resolved session.
   const customerSession = resolved.customer;
-
-  const dealerSession = verifyPortalSession(
-    extractPortalCookie(cookieHeader, 'dealer'),
-    'dealer'
-  );
-
-  const adminSession = verifyPortalSession(
-    extractPortalCookie(cookieHeader, 'admin'),
-    'admin'
-  );
+  const dealerSession = resolved.dealer;
+  const adminSession = resolved.admin;
 
   return NextResponse.json(
     {
@@ -201,16 +191,32 @@ export async function POST(request: Request) {
     // 1. ADMIN PORTAL 3-STEP AUTHENTICATION (Email + Password + Non-Expiring OTP)
     if (portal === 'admin') {
       const allowedAdmins = getAllowedAdminEmails();
+      if (allowedAdmins.length === 0) {
+        return jsonError(
+          'Admin authentication is not configured. Set ADMIN_GMAIL on the server.',
+          503
+        );
+      }
+
+      const configuredAdminPw = process.env.ADMIN_MASTER_PASSWORD?.trim();
+      if (!configuredAdminPw) {
+        return jsonError(
+          'Admin authentication is not configured. Set ADMIN_MASTER_PASSWORD on the server.',
+          503
+        );
+      }
+
       if (!allowedAdmins.includes(emailRaw)) {
         return jsonError('This account does not have admin access.', 403);
       }
 
       const cookieHeader = request.headers.get('cookie');
-      const configuredAdminPw = process.env.ADMIN_MASTER_PASSWORD;
-      const expectedAdminPw = configuredAdminPw || 'admin123';
-      const overrideCookie = extractCookieValue(cookieHeader, ADMIN_PW_COOKIE_NAME);
-      const overrideMatch = verifyAdminPasswordOverrideToken(emailRaw, password, overrideCookie);
-      const passwordOk = Boolean(password) && (password === expectedAdminPw || overrideMatch);
+      let passwordOk = false;
+      if (password) {
+        const providedDigest = crypto.createHash('sha256').update(password).digest();
+        const expectedDigest = crypto.createHash('sha256').update(configuredAdminPw).digest();
+        passwordOk = crypto.timingSafeEqual(providedDigest, expectedDigest);
+      }
 
       // Step 3: Verify non-expiring OTP after password validation
       if (step === 'verify_otp') {
@@ -361,9 +367,9 @@ export async function POST(request: Request) {
     }
 
     // -----------------------------------------------
-    // 3. CUSTOMER AUTHENTICATION (Strict Supabase Auth)
+    // 3. CUSTOMER AUTHENTICATION (Strict Supabase Auth + Customer Role Check)
     // -----------------------------------------------
-    const supabase = await createSupabaseServerClient();
+    const { supabase, applyCookies } = await createSupabaseRouteClient();
     if (!supabase) {
       return jsonError('Supabase authentication is not configured.', 503);
     }
@@ -384,21 +390,41 @@ export async function POST(request: Request) {
       return jsonError('Customer credentials or valid Supabase session required.', 401);
     }
 
-    const customerEmail = authedUser.email.trim().toLowerCase();
-    const customerId = authedUser.id;
+    let syncedProfile;
+    try {
+      const synced = await syncSupabaseCustomerProfile(supabase, authedUser);
+      syncedProfile = synced.profile;
+    } catch (roleErr: unknown) {
+      await supabase.auth.signOut().catch(() => {});
+      return applyCookies(
+        jsonError(
+          roleErr instanceof Error
+            ? roleErr.message
+            : 'This account is not permitted in the Customer portal.',
+          403
+        )
+      );
+    }
+
+    if ((syncedProfile.preferences as Record<string, unknown>)?.account_status === 'suspended') {
+      await supabase.auth.signOut().catch(() => {});
+      return applyCookies(
+        jsonError('Your customer account has been suspended. Please contact support.', 403)
+      );
+    }
 
     const token = signPortalSession({
       role: 'customer',
-      sub: customerId,
-      email: customerEmail,
+      sub: syncedProfile.id,
+      email: syncedProfile.email.toLowerCase(),
     });
 
     const response = NextResponse.json(
       {
         success: true,
         portal: 'customer',
-        customerId,
-        email: customerEmail,
+        customerId: syncedProfile.id,
+        email: syncedProfile.email.toLowerCase(),
       },
       { headers: NO_STORE_HEADERS }
     );
@@ -407,7 +433,7 @@ export async function POST(request: Request) {
       token,
       cookieOptions(SESSION_MAX_AGE.customer)
     );
-    return response;
+    return applyCookies(response);
   } catch (error: unknown) {
     console.error('Portal session authentication failed:', error);
     return jsonError(getErrorMessage(error), 500);
@@ -428,10 +454,12 @@ export async function DELETE(request: Request) {
     return jsonError('Specify ?portal=customer|dealer|admin', 400);
   }
 
+  let applyCookies = (res: NextResponse) => res;
   if (portalParam === 'customer') {
-    const supabase = await createSupabaseServerClient();
-    if (supabase) {
-      await supabase.auth.signOut().catch(() => {});
+    const routeClient = await createSupabaseRouteClient();
+    applyCookies = routeClient.applyCookies;
+    if (routeClient.supabase) {
+      await routeClient.supabase.auth.signOut().catch(() => {});
     }
   }
 
@@ -447,5 +475,5 @@ export async function DELETE(request: Request) {
     response.cookies.set(ADMIN_OTP_COOKIE, '', cookieOptions(0));
     response.cookies.set(ADMIN_PW_PENDING_COOKIE, '', cookieOptions(0));
   }
-  return response;
+  return applyCookies(response);
 }

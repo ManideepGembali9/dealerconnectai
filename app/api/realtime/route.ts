@@ -1,5 +1,5 @@
 import {
-  getPortalAuthContext,
+  getResolvedPortalAuth,
   canClientReceiveRealtimeEvent,
 } from '@/lib/server-auth';
 import { subscribeRealtimeEvents, type RealtimeEvent } from '@/lib/server-db';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
-  const auth = getPortalAuthContext(request);
+  const auth = await getResolvedPortalAuth(request);
   const encoder = new TextEncoder();
 
   let cleanup: (() => void) | null = null;

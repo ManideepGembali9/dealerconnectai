@@ -23,11 +23,7 @@ const globalSecretHolder = globalThis as typeof globalThis & {
 };
 
 function getSessionSecret(): string {
-  const configured =
-    process.env.AUTH_SECRET ||
-    process.env.OTP_SECRET ||
-    process.env.SMTP_PASS ||
-    process.env.TWILIO_AUTH_TOKEN;
+  const configured = process.env.AUTH_SECRET || process.env.OTP_SECRET;
   if (configured && configured.trim()) {
     return configured.trim();
   }
