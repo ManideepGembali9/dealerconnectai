@@ -1,5 +1,6 @@
 'use client';
 
+import { CustomerGoogleAuthButton } from '@/components/customer-google-auth';
 import { DealerRegistrationForm } from '@/components/dealer-registration-form';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -41,6 +42,21 @@ type DealerLoginProps = {
   initialTab?: 'signin' | 'register';
 };
 
+const DEALER_OAUTH_ERRORS: Record<string, string> = {
+  google_cancelled: 'Google sign-in was cancelled. Please try again.',
+  google_state_invalid: 'Google login verification expired. Please try again.',
+  google_not_configured: 'Google OAuth is not configured for this environment.',
+  supabase_not_configured: 'Supabase authentication is not configured.',
+  google_profile_incomplete: 'Your Google account did not provide an email address.',
+  google_token_exchange_failed: 'Google authentication could not be verified. Please try again.',
+  google_callback_failed: 'Google sign-in failed. Please try again.',
+  not_dealer_account: 'This Google account belongs to another portal and cannot sign in as a Dealer.',
+  dealer_pending: 'Your dealership application is currently pending Admin approval.',
+  dealer_rejected: 'Your dealership application was not approved.',
+  dealer_suspended: 'Your dealership account is currently inactive or suspended.',
+  dealer_not_found: 'No registered dealership found for this Google account. Register your dealership below first.',
+};
+
 export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: DealerLoginProps) {
   const { signIn } = useAuth();
 
@@ -79,7 +95,18 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     return () => clearTimeout(timer);
   }, [resendCountdown, forgotStep, forgotOpen]);
 
-  // Dealer portal login operates independently from Customer and Admin sessions.
+  // Surface any OAuth error messages passed back from /auth/callback
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const errCode = params.get('error');
+    const detail = params.get('error_description');
+    if (detail && errCode && errCode in DEALER_OAUTH_ERRORS) {
+      setError(detail);
+    } else if (errCode && DEALER_OAUTH_ERRORS[errCode]) {
+      setError(DEALER_OAUTH_ERRORS[errCode]);
+    }
+  }, []);
 
   // Handle Dealer Sign In with approval status checks
   const handleSignIn = async (e: React.FormEvent) => {
@@ -355,6 +382,22 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
               {submitting ? 'Authenticating Dealer...' : 'Enter Dealer Console →'}
             </Button>
           </form>
+
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center text-[11px] uppercase">
+              <span className="bg-card px-2.5 text-muted-foreground font-semibold">OR</span>
+            </div>
+          </div>
+
+          <CustomerGoogleAuthButton
+            portal="dealer"
+            redirectTo="/dealer"
+            disabled={submitting}
+            onError={setError}
+          />
 
           {/* DEALERSHIP REGISTRATION MODAL TRIGGER */}
           <div className="border-t border-border/60 pt-3 text-center space-y-1.5">

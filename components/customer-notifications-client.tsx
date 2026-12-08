@@ -8,11 +8,15 @@ import { timeAgo } from '@/lib/format';
 import {
   deleteNotification,
   fetchNotifications,
+  isPushSubscribed,
+  isWebPushSupported,
   markAllNotificationsRead,
   markNotificationRead,
+  subscribeToPush,
+  unsubscribeFromPush,
 } from '@/lib/notifications';
 import { useRealtimeSync } from '@/lib/realtime-client';
-import { Bell, BellOff, Check, ExternalLink, Package, Store, TrendingUp } from 'lucide-react';
+import { Bell, BellOff, BellRing, Check, ExternalLink, Loader2, Package, Store, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -22,6 +26,10 @@ export function CustomerNotificationsClient() {
   const { customerAuthenticated, customer, loading: authLoading } = useAuth();
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushSupported, setPushSupported] = useState(true);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
 
   const loadNotifications = useCallback(async () => {
     if (!customer) return;
@@ -43,6 +51,10 @@ export function CustomerNotificationsClient() {
     if (!authLoading && !customerAuthenticated) { router.push('/customer/login'); return; }
     if (customer) {
       loadNotifications();
+      setPushSupported(isWebPushSupported());
+      isPushSubscribed('customer')
+        .then((ok) => setPushSubscribed(ok))
+        .catch(() => {});
       const handleLocalNotify = () => loadNotifications();
       const handleStorageSync = (e: StorageEvent) => {
         if (e.key === 'dc_sync_signal' || e.key === null) loadNotifications();
@@ -76,6 +88,33 @@ export function CustomerNotificationsClient() {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
+  const handleTogglePush = async () => {
+    if (!customer || pushBusy) return;
+    setPushBusy(true);
+    setPushFeedback(null);
+    try {
+      if (pushSubscribed) {
+        const res = await unsubscribeFromPush('customer');
+        if (res.error) {
+          setPushFeedback(res.error);
+        } else {
+          setPushSubscribed(false);
+          setPushFeedback('Device push notifications turned off.');
+        }
+      } else {
+        const res = await subscribeToPush(customer.pin_code || undefined, [], 'customer');
+        if (res.subscribed) {
+          setPushSubscribed(true);
+          setPushFeedback('Push notifications enabled for this device.');
+        } else {
+          setPushFeedback(res.error || 'Unable to enable push notifications.');
+        }
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   if (authLoading || loading) {
     return <div className="mx-auto max-w-4xl px-4 py-20 text-center"><div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>;
   }
@@ -91,13 +130,36 @@ export function CustomerNotificationsClient() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Notifications</h1>
           <p className="text-sm text-muted-foreground">{unreadCount > 0 ? `${unreadCount} unread notifications` : 'All caught up!'}</p>
         </div>
-        {unreadCount > 0 && <Button variant="outline" size="sm" onClick={markAllRead}><Check className="mr-2 h-4 w-4" /> Mark all read</Button>}
+        <div className="flex flex-wrap items-center gap-2">
+          {pushSupported && (
+            <Button
+              variant={pushSubscribed ? 'outline' : 'default'}
+              size="sm"
+              onClick={handleTogglePush}
+              disabled={pushBusy}
+            >
+              {pushBusy ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : pushSubscribed ? (
+                <Check className="mr-1.5 h-4 w-4 text-success" />
+              ) : (
+                <BellRing className="mr-1.5 h-4 w-4" />
+              )}
+              {pushSubscribed ? 'Push Alerts On' : 'Enable Push Alerts'}
+            </Button>
+          )}
+          {unreadCount > 0 && <Button variant="outline" size="sm" onClick={markAllRead}><Check className="mr-2 h-4 w-4" /> Mark all read</Button>}
+        </div>
       </div>
+
+      {pushFeedback && (
+        <p className="mb-4 text-xs text-muted-foreground">{pushFeedback}</p>
+      )}
 
       {notifications.length > 0 ? (
         <div className="space-y-2">

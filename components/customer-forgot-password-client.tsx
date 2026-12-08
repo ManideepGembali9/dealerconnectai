@@ -17,7 +17,6 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import {
   completePasswordReset,
   requestPasswordResetOtp,
@@ -79,7 +78,6 @@ export function CustomerForgotPasswordClient() {
       setOtpCode('');
       setStep('verify-otp');
       setTimer(res.cooldownSeconds);
-      toast.success(res.message);
     } finally {
       setLoading(false);
     }
@@ -109,7 +107,6 @@ export function CustomerForgotPasswordClient() {
       setResetToken(res.resetToken);
       setInfoMessage(res.message);
       setStep('new-password');
-      toast.success('OTP verified successfully!');
     } finally {
       setLoading(false);
     }
@@ -141,7 +138,6 @@ export function CustomerForgotPasswordClient() {
       }
 
       setInfoMessage(res.message);
-      toast.success('Password updated successfully! Redirecting to Customer Login...');
       setStep('success');
     } finally {
       setLoading(false);

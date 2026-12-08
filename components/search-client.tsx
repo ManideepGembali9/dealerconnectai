@@ -24,7 +24,6 @@ import { ArrowLeft,Camera,History,MapPin,Mic,Search,SlidersHorizontal,Sparkles,X
 import Link from 'next/link';
 import { useRouter,useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
 type SortKey = 'relevance' | 'price_low' | 'price_high' | 'nearest' | 'rating' | 'offers';
 
@@ -124,7 +123,6 @@ export function SearchClient() {
         }
       } catch (e) {
         console.error(e);
-        toast.error('Failed to load search results');
       } finally {
         setLoading(false);
       }
@@ -265,7 +263,6 @@ export function SearchClient() {
         recognition.lang = 'en-IN';
         recognition.continuous = false;
         recognition.interimResults = false;
-        toast.info('Listening... Speak a product name');
         recognition.onresult = (event: any) => {
           const spoken = event?.results?.[0]?.[0]?.transcript?.trim();
           if (spoken) {
@@ -273,12 +270,11 @@ export function SearchClient() {
             updateUrl({ q: spoken });
           }
         };
-        recognition.onerror = () => toast.error('Could not capture voice input');
+        recognition.onerror = () => {};
         recognition.start();
         return;
       } catch {}
     }
-    toast.info('Voice search is not supported in this browser');
   };
 
   const clearFilters = () => {

@@ -3,7 +3,13 @@
 import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { OAUTH_NEXT_COOKIE, sanitizeCustomerRedirect } from '@/lib/google-oauth';
+import {
+  OAUTH_NEXT_COOKIE,
+  OAUTH_PORTAL_COOKIE,
+  sanitizeCustomerRedirect,
+  sanitizeDealerRedirect,
+  type OAuthPortal,
+} from '@/lib/google-oauth';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 
@@ -66,6 +72,7 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 type CustomerGoogleAuthButtonProps = {
+  portal?: OAuthPortal;
   redirectTo?: string;
   compact?: boolean;
   disabled?: boolean;
@@ -74,7 +81,8 @@ type CustomerGoogleAuthButtonProps = {
 };
 
 export function CustomerGoogleAuthButton({
-  redirectTo = '/',
+  portal = 'customer',
+  redirectTo,
   compact = false,
   disabled = false,
   className,
@@ -82,7 +90,13 @@ export function CustomerGoogleAuthButton({
 }: CustomerGoogleAuthButtonProps) {
   const [startingOAuth, setStartingOAuth] = useState(false);
 
-  const safeRedirect = useMemo(() => sanitizeCustomerRedirect(redirectTo, '/'), [redirectTo]);
+  const safeRedirect = useMemo(
+    () =>
+      portal === 'dealer'
+        ? sanitizeDealerRedirect(redirectTo, '/dealer')
+        : sanitizeCustomerRedirect(redirectTo, '/'),
+    [portal, redirectTo]
+  );
 
   const handleContinueWithGoogle = async () => {
     if (startingOAuth || disabled) return;
@@ -102,11 +116,15 @@ export function CustomerGoogleAuthButton({
       const appOrigin = resolveClientOAuthOrigin();
       const callbackUrl = `${appOrigin}/auth/callback`;
 
-      // Persist intended in-app destination in cookie so redirectTo stays exact and clean for Supabase Redirect URL matching
+      // Persist intended portal and in-app destination cleanly for /auth/callback
       const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+      const secureAttr = isHttps ? '; Secure' : '';
       document.cookie = `${OAUTH_NEXT_COOKIE}=${encodeURIComponent(
         safeRedirect
-      )}; Path=/; Max-Age=600; SameSite=Lax${isHttps ? '; Secure' : ''}`;
+      )}; Path=/; Max-Age=600; SameSite=Lax${secureAttr}`;
+      document.cookie = `${OAUTH_PORTAL_COOKIE}=${encodeURIComponent(
+        portal
+      )}; Path=/; Max-Age=600; SameSite=Lax${secureAttr}`;
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',

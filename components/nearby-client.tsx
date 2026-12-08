@@ -23,7 +23,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback,useEffect,useMemo,useState } from 'react';
-import { toast } from 'sonner';
 
 type SortKey = 'nearest' | 'rating' | 'products';
 
@@ -65,9 +64,6 @@ export function NearbyClient() {
       let dls = await fetchDealersByPin(pinCode);
       if (dls.length === 0) {
         dls = await fetchApprovedDealers(50);
-        if (dls.length > 0) {
-          toast.info(`No dealers found for PIN ${pinCode}. Showing all nearby shops instead.`);
-        }
       }
       setDealers(dls);
       const c = getPinCentroid(pinCode);
@@ -75,7 +71,6 @@ export function NearbyClient() {
     } catch (e) {
       console.error('Failed to load dealers:', e);
       setError('Unable to load nearby shops. Please try again.');
-      toast.error('Failed to load dealers');
       setDealers([]);
     } finally {
       setLoading(false);
@@ -116,19 +111,16 @@ export function NearbyClient() {
 
   const useLiveLocation = () => {
     if (!navigator.geolocation) {
-      toast.error('Geolocation is not supported by your browser');
+      setError('Geolocation is not supported by your browser');
       return;
     }
-    toast.loading('Detecting your location...', { id: 'geo' });
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        toast.success('Location detected!', { id: 'geo' });
         setLocation({ pinCode: null, label: 'Live location', lat: pos.coords.latitude, lng: pos.coords.longitude });
         setPin('532440');
         loadDealers('532440');
       },
       () => {
-        toast.info('Using demo location — PIN 532440', { id: 'geo' });
         loadDealers('532440');
       },
       { timeout: 10000 }

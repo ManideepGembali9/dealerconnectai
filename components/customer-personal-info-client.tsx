@@ -15,7 +15,6 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -107,7 +106,6 @@ export function CustomerPersonalInfoClient() {
 
     setEditing(false);
     setSuccess('Personal information saved successfully.');
-    toast.success('Personal information updated.');
   };
 
   const cancelEdit = () => {

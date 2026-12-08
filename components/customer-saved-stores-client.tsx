@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink, MapPin, Star, Store, Trash2, Truck } from 'lucide-react';
-import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { useApp } from '@/lib/providers';
 import { fetchApprovedDealers } from '@/lib/data';
@@ -69,7 +68,6 @@ export function CustomerSavedStoresClient() {
       } catch {}
     }
     setStores((prev) => prev.filter((s) => s.id !== dealerId));
-    toast.success('Store removed from Saved Stores.');
   };
 
   return (

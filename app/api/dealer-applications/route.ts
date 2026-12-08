@@ -8,6 +8,7 @@ import {
 } from '@/lib/server-db';
 import type { Dealer, DealerApplication } from '@/lib/types';
 import { hashPassword } from '@/lib/password';
+import { ensureConfirmedSupabaseDealerUser } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -212,6 +213,13 @@ export async function POST(request: Request) {
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
+
+    await ensureConfirmedSupabaseDealerUser({
+      email,
+      password: rawPassword,
+      ownerName,
+      shopName,
+    }).catch(() => {});
 
     return NextResponse.json({ application: result.application }, { status: 201 });
   } catch (err: unknown) {

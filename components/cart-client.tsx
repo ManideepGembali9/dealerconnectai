@@ -25,7 +25,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
 export function CartClient() {
   const router = useRouter();
@@ -99,11 +98,9 @@ export function CartClient() {
     if (code === 'LOCAL10' || code === 'FESTIVE') {
       setDiscountApplied(true);
       setPromoFeedback('Promo code applied! 10% discount included.');
-      toast.success('Promo code applied! 10% discount added.');
     } else {
       setDiscountApplied(false);
       setPromoFeedback('Invalid promo code. Try "LOCAL10" or "FESTIVE".');
-      toast.error('Invalid promo code. Try "LOCAL10" or "FESTIVE"');
     }
   };
 
@@ -114,7 +111,6 @@ export function CartClient() {
     setCheckoutError(null);
     if (outOfStockItems.length > 0) {
       setCheckoutError('Remove out-of-stock items before sending an enquiry to dealers.');
-      toast.error('Please remove out-of-stock items from your cart');
       return;
     }
     const cleanName = buyerName.trim() || customer?.full_name || 'Customer';
@@ -167,7 +163,6 @@ export function CartClient() {
       setPlacedEnquiryIds(ids);
       setOrderPlaced(true);
       clearCart();
-      toast.success('Your enquiry and order request has been sent to the local dealers!');
     } catch {
       setCheckoutError('Failed to send order enquiry. Please try again.');
     } finally {

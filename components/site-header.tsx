@@ -32,7 +32,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
 
 type ResolvedPinPreview = {
   pinCode: string | null;
@@ -157,7 +156,6 @@ export function SiteHeader() {
 
       setResolvedPreview(null);
       setLocationDialogOpen(false);
-      toast.success(`Location updated to ${next.label}`);
     } finally {
       setSavingLoc(false);
     }

@@ -601,6 +601,9 @@ export type PushNotification = {
   sent_by: string | null;
   sent_at: string;
   delivery_status: 'pending' | 'sent' | 'failed';
+  sent_count?: number;
+  failed_count?: number;
+  removed_count?: number;
 };
 
 // ==================== USER PUSH SUBSCRIPTION ====================

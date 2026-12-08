@@ -8,7 +8,6 @@ import {
   clearPendingCustomerAction,
   peekPendingCustomerAction,
 } from '@/lib/pending-action';
-import { toast } from 'sonner';
 
 /**
  * Automatically executes a customer's queued protected action (Cart, Wishlist,
@@ -31,25 +30,19 @@ export function PendingActionExecutor() {
         if (pending.type === 'cart') {
           const prod = await fetchProductById(pending.productId);
           if (prod) {
-            const added = addToCart(prod, pending.quantity || 1, pending.selectedVariant);
-            if (added) {
-              toast.success(`${prod.name.slice(0, 28)} added to Cart`);
-            }
+            addToCart(prod, pending.quantity || 1, pending.selectedVariant);
           }
         } else if (pending.type === 'wishlist') {
           if (!wishlist.includes(pending.productId)) {
             toggleWishlist(pending.productId);
-            toast.success('Added to Wishlist');
           }
         } else if (pending.type === 'compare') {
           if (!compare.includes(pending.productId)) {
             toggleCompare(pending.productId);
-            toast.success('Added to Compare');
           }
         } else if (pending.type === 'save_dealer') {
           if (!savedDealers.includes(pending.dealerId)) {
             toggleSavedDealer(pending.dealerId);
-            toast.success('Shop saved to your account');
           }
         }
       } finally {

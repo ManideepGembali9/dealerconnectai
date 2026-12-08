@@ -31,113 +31,237 @@ export function setNotificationPrefs(prefs: { in_stock: boolean; price_drop: boo
   localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 }
 
+export type PushRole = 'customer' | 'dealer';
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export function isWebPushSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'Notification' in window &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window
+  );
+}
+
+async function ensureServiceWorkerRegistration(): Promise<ServiceWorkerRegistration> {
+  await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    setTimeout(() => reject(new Error('Service worker activation timed out. Please reload and try again.')), 10000);
+  });
+  return Promise.race([navigator.serviceWorker.ready, timeoutPromise]);
+}
+
+async function resolvePublicVapidKey(role: PushRole): Promise<{ publicKey: string; error?: string }> {
+  const inlineKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || '';
+  if (inlineKey) {
+    return { publicKey: inlineKey };
+  }
+  try {
+    const res = await fetch(`/api/push-subscriptions?role=${role}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (typeof data?.publicKey === 'string' && data.publicKey.trim()) {
+      return { publicKey: data.publicKey.trim() };
+    }
+    return {
+      publicKey: '',
+      error: 'Push notifications are not configured on the server yet (missing VAPID public key).',
+    };
+  } catch {
+    return {
+      publicKey: '',
+      error: 'Unable to check push notification configuration.',
+    };
+  }
+}
+
 /**
- * Subscribe to push notifications via the browser Web Push API.
- * Stores the subscription in the push_subscriptions table.
+ * Subscribe to real Web Push notifications via the browser Push API + VAPID keys.
+ * Saves the encrypted browser PushSubscription in Supabase public.push_subscriptions.
  */
 export async function subscribeToPush(
   pinCode?: string,
   productIds: string[] = [],
+  role: PushRole = 'customer',
 ): Promise<{ subscribed: boolean; error: string | null }> {
-  const customerId = getCustomerId();
   const prefs = getNotificationPrefs();
 
-  // Check if Push API is supported
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-    // Fallback: store a lightweight subscription record without browser push
-    const { error } = await supabase.from('push_subscriptions').upsert({
-      customer_id: customerId,
-      endpoint: `local://${customerId}`,
-      subscription: { source: 'browser-local', customerId },
-      preferences: prefs,
-      pin_code: pinCode ?? null,
-      product_ids: productIds,
-      is_active: true,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'customer_id' });
-
-    return { subscribed: !error, error: error?.message ?? null };
+  if (!isWebPushSupported()) {
+    return {
+      subscribed: false,
+      error:
+        'Web push notifications require a supported modern browser (or install this app to your Home Screen on iOS Safari).',
+    };
   }
 
   try {
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') {
-      return { subscribed: false, error: 'Notification permission denied. Please allow notifications in your browser settings.' };
+      return {
+        subscribed: false,
+        error: 'Notification permission denied. Please allow notifications in your browser settings.',
+      };
     }
 
-    const reg = await navigator.serviceWorker.ready;
+    const { publicKey, error: keyError } = await resolvePublicVapidKey(role);
+    if (!publicKey) {
+      return {
+        subscribed: false,
+        error: keyError || 'VAPID public key is missing.',
+      };
+    }
+
+    const reg = await ensureServiceWorkerRegistration();
+    const expectedKey = urlBase64ToUint8Array(publicKey);
     let sub = await reg.pushManager.getSubscription();
+
+    // Re-subscribe if existing subscription was created with a different VAPID key
+    if (sub && sub.options?.applicationServerKey) {
+      const existingBytes = new Uint8Array(sub.options.applicationServerKey);
+      const mismatch =
+        existingBytes.length !== expectedKey.length ||
+        existingBytes.some((b, idx) => b !== expectedKey[idx]);
+      if (mismatch) {
+        await sub.unsubscribe().catch(() => {});
+        sub = null;
+      }
+    }
+
     if (!sub) {
-      // Create a new subscription with a dummy VAPID key (demo)
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: undefined,
+        applicationServerKey: expectedKey as unknown as BufferSource,
       });
     }
 
-    const { error } = await supabase.from('push_subscriptions').upsert({
-      customer_id: customerId,
-      endpoint: sub.endpoint,
-      subscription: sub.toJSON() as Record<string, unknown>,
-      preferences: prefs,
-      pin_code: pinCode ?? null,
-      product_ids: productIds,
-      is_active: true,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'customer_id' });
+    const res = await fetch('/api/push-subscriptions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        role,
+        subscription: sub.toJSON(),
+        preferences: prefs,
+        pinCode: pinCode ?? null,
+        productIds,
+      }),
+    });
 
-    return { subscribed: !error, error: error?.message ?? null };
-  } catch (err: any) {
-    // Fallback to local subscription
-    const { error } = await supabase.from('push_subscriptions').upsert({
-      customer_id: customerId,
-      endpoint: `local://${customerId}`,
-      subscription: { source: 'browser-local', customerId, error: err.message },
-      preferences: prefs,
-      pin_code: pinCode ?? null,
-      product_ids: productIds,
-      is_active: true,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'customer_id' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        subscribed: false,
+        error: data?.error || 'Failed to save push subscription on server.',
+      };
+    }
 
-    return { subscribed: !error, error: err.message };
+    return { subscribed: true, error: null };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to enable push notifications.';
+    return { subscribed: false, error: message };
   }
 }
 
 /**
- * Unsubscribe from push notifications.
+ * Check whether the current device & authenticated role have an active Supabase Web Push subscription.
  */
-export async function unsubscribeFromPush(): Promise<{ error: string | null }> {
-  const customerId = getCustomerId();
+export async function isPushSubscribed(role: PushRole = 'customer'): Promise<boolean> {
+  if (!isWebPushSupported()) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  try {
+    const reg = await ensureServiceWorkerRegistration();
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return false;
+
+    const res = await fetch(
+      `/api/push-subscriptions?role=${role}&endpoint=${encodeURIComponent(sub.endpoint)}`,
+      { cache: 'no-store', credentials: 'same-origin' }
+    );
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    return Boolean(data?.subscribed);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Unsubscribe the current role from Web Push notifications.
+ */
+export async function unsubscribeFromPush(role: PushRole = 'customer'): Promise<{ error: string | null }> {
+  let endpoint: string | null = null;
+  let browserSub: globalThis.PushSubscription | null = null;
 
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) await sub.unsubscribe();
+      browserSub = await reg.pushManager.getSubscription();
+      endpoint = browserSub?.endpoint ?? null;
     } catch { /* ignore */ }
   }
 
-  const { error } = await supabase
-    .from('push_subscriptions')
-    .update({ is_active: false, updated_at: new Date().toISOString() })
-    .eq('customer_id', customerId);
+  try {
+    const res = await fetch('/api/push-subscriptions', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ role, endpoint }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && res.status !== 401) {
+      return { error: data?.error || 'Failed to unsubscribe from push notifications.' };
+    }
 
-  return { error: error?.message ?? null };
+    // Only revoke browser push endpoint if the other portal role isn't actively subscribed on this device
+    if (browserSub) {
+      const otherRole: PushRole = role === 'customer' ? 'dealer' : 'customer';
+      const checkRes = await fetch(
+        `/api/push-subscriptions?role=${otherRole}&endpoint=${encodeURIComponent(browserSub.endpoint)}`,
+        { cache: 'no-store', credentials: 'same-origin' }
+      ).catch(() => null);
+      const checkJson = checkRes ? await checkRes.json().catch(() => ({})) : {};
+      if (!checkJson?.subscribed) {
+        await browserSub.unsubscribe().catch(() => {});
+      }
+    }
+
+    return { error: null };
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : 'Failed to unsubscribe.' };
+  }
 }
 
 /**
  * Get the current push subscription status.
  */
-export async function getPushSubscription(): Promise<PushSubscription | null> {
-  const customerId = getCustomerId();
-  const { data } = await supabase
-    .from('push_subscriptions')
-    .select('*')
-    .eq('customer_id', customerId)
-    .eq('is_active', true)
-    .maybeSingle();
-  return data as PushSubscription | null;
+export async function getPushSubscription(role: PushRole = 'customer'): Promise<PushSubscription | null> {
+  const active = await isPushSubscribed(role);
+  if (!active) return null;
+  return {
+    id: role,
+    customer_id: getCustomerId(),
+    endpoint: 'active',
+    subscription: {},
+    preferences: getNotificationPrefs(),
+    pin_code: null,
+    product_ids: [],
+    is_active: true,
+    created_at: '',
+    updated_at: '',
+  };
 }
 
 /**
@@ -146,63 +270,76 @@ export async function getPushSubscription(): Promise<PushSubscription | null> {
 export async function updatePushPreferences(
   prefs: { in_stock: boolean; price_drop: boolean; nearby: boolean },
   pinCode?: string,
+  role: PushRole = 'customer',
 ): Promise<{ error: string | null }> {
-  const customerId = getCustomerId();
   setNotificationPrefs(prefs);
-
-  const { error } = await supabase
-    .from('push_subscriptions')
-    .update({ preferences: prefs, pin_code: pinCode ?? null, updated_at: new Date().toISOString() })
-    .eq('customer_id', customerId)
-    .eq('is_active', true);
-
-  return { error: error?.message ?? null };
+  try {
+    const res = await fetch('/api/push-subscriptions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        role,
+        preferences: prefs,
+        pinCode: pinCode ?? null,
+      }),
+    });
+    if (!res.ok && res.status !== 401) {
+      const data = await res.json().catch(() => ({}));
+      return { error: data?.error || 'Failed to update preferences.' };
+    }
+    return { error: null };
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : null };
+  }
 }
 
 /**
  * Add a product to the customer's watch list for notifications.
  */
 export async function watchProduct(productId: string): Promise<{ error: string | null }> {
-  const customerId = getCustomerId();
-  const { data } = await supabase
-    .from('push_subscriptions')
-    .select('product_ids')
-    .eq('customer_id', customerId)
-    .eq('is_active', true)
-    .maybeSingle();
-
-  const currentIds = (data?.product_ids as string[]) ?? [];
-  if (currentIds.includes(productId)) return { error: null };
-
-  const { error } = await supabase
-    .from('push_subscriptions')
-    .update({ product_ids: [...currentIds, productId], updated_at: new Date().toISOString() })
-    .eq('customer_id', customerId)
-    .eq('is_active', true);
-
-  return { error: error?.message ?? null };
+  try {
+    const res = await fetch('/api/push-subscriptions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        role: 'customer',
+        watchProductId: productId,
+      }),
+    });
+    if (!res.ok && res.status !== 401) {
+      const data = await res.json().catch(() => ({}));
+      return { error: data?.error || 'Failed to watch product.' };
+    }
+    return { error: null };
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : null };
+  }
 }
 
 /**
  * Remove a product from the watch list.
  */
 export async function unwatchProduct(productId: string): Promise<{ error: string | null }> {
-  const customerId = getCustomerId();
-  const { data } = await supabase
-    .from('push_subscriptions')
-    .select('product_ids')
-    .eq('customer_id', customerId)
-    .eq('is_active', true)
-    .maybeSingle();
-
-  const currentIds = (data?.product_ids as string[]) ?? [];
-  const { error } = await supabase
-    .from('push_subscriptions')
-    .update({ product_ids: currentIds.filter((id) => id !== productId), updated_at: new Date().toISOString() })
-    .eq('customer_id', customerId)
-    .eq('is_active', true);
-
-  return { error: error?.message ?? null };
+  try {
+    const res = await fetch('/api/push-subscriptions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        role: 'customer',
+        unwatchProductId: productId,
+      }),
+    });
+    if (!res.ok && res.status !== 401) {
+      const data = await res.json().catch(() => ({}));
+      return { error: data?.error || 'Failed to unwatch product.' };
+    }
+    return { error: null };
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : null };
+  }
 }
 
 function getReadBroadcastIds(): Set<string> {
@@ -258,7 +395,7 @@ export async function fetchNotifications(
 
   let broadcasts: Notification[] = [];
   try {
-    const rawBroadcasts = await getDbNotifications();
+    const rawBroadcasts = await getDbNotifications('broadcasts');
     const readSet = getReadBroadcastIds();
     broadcasts = rawBroadcasts
       .filter((b) => {

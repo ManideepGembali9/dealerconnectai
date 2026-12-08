@@ -20,7 +20,6 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { formatINR as formatPrice, getDiscountPercent as discountPercent } from '@/lib/format';
 import { formatDistance, getPinCentroid, haversineKm, isValidIndianPin } from '@/lib/geo';
 import { useAuth } from '@/lib/auth';
@@ -92,6 +91,7 @@ export function CompareClient() {
   const [locEditorOpen, setLocEditorOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [savingLoc, setSavingLoc] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
 
   // Add Product Picker Dialog State
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -296,15 +296,16 @@ export function CompareClient() {
         },
       }).catch(() => {});
     }
+    setLocError(null);
     setLocEditorOpen(false);
-    toast.success(`Location set to ${next.label}`);
   };
 
   const handleApplyPin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocError(null);
     const cleanPin = pinInput.replace(/\D/g, '').slice(0, 6);
     if (!isValidIndianPin(cleanPin)) {
-      toast.error('Please enter a valid 6-digit Indian PIN code.');
+      setLocError('Please enter a valid 6-digit Indian PIN code.');
       return;
     }
     setSavingLoc(true);
@@ -341,8 +342,9 @@ export function CompareClient() {
   };
 
   const handleUseGps = () => {
+    setLocError(null);
     if (!navigator.geolocation) {
-      toast.error('Geolocation is not supported by your browser.');
+      setLocError('Geolocation is not supported by your browser.');
       return;
     }
     setSavingLoc(true);
@@ -377,7 +379,7 @@ export function CompareClient() {
       },
       () => {
         setSavingLoc(false);
-        toast.error('Location permission denied. Enter your PIN code instead.');
+        setLocError('Location permission denied. Enter your PIN code instead.');
       },
       { timeout: 8000, enableHighAccuracy: true }
     );
@@ -637,6 +639,9 @@ export function CompareClient() {
               >
                 <LocateFixed className="h-3.5 w-3.5" /> GPS
               </Button>
+              {locError && (
+                <p className="w-full text-[11px] font-medium text-destructive">{locError}</p>
+              )}
             </form>
           )}
         </div>

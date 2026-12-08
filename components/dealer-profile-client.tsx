@@ -20,7 +20,6 @@ import {
   Truck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { toast } from 'sonner';
 
 import { ProductCard } from '@/components/product-card';
 import { SendEnquiryDialog } from '@/components/send-enquiry-dialog';
@@ -91,7 +90,6 @@ export function DealerProfileClient({ id }: { id: string }) {
       setProducts(productData);
     } catch (error) {
       console.error('Failed to load dealer profile:', error);
-      toast.error('Unable to load shop information.');
     } finally {
       setLoading(false);
     }
@@ -196,19 +194,14 @@ export function DealerProfileClient({ id }: { id: string }) {
           title: dealer.shop_name,
           url,
         });
-      } catch (error) {
-        if (error instanceof Error && error.name !== 'AbortError') {
-          toast.error('Unable to share shop.');
-        }
+      } catch {
       }
       return;
     }
 
     try {
       await navigator.clipboard.writeText(url);
-      toast.success('Link copied!');
     } catch {
-      toast.error('Unable to copy link.');
     }
   };
 

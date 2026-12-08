@@ -17,7 +17,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { useApp } from '@/lib/providers';
 import { getPinCentroid } from '@/lib/geo';
@@ -184,7 +183,6 @@ export function CustomerSavedLocationClient() {
     }
     if (toastText) {
       setSuccess(toastText);
-      toast.success(toastText);
     }
     return true;
   };

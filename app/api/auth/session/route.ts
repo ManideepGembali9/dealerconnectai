@@ -109,6 +109,7 @@ export async function GET(request: Request) {
         authenticated: true,
         portal: portalParam,
         session: verified,
+        ...(portalParam === 'dealer' && resolved.dealerRecord ? { dealer: resolved.dealerRecord } : {}),
       },
       { headers: NO_STORE_HEADERS }
     );

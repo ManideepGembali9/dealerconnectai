@@ -14,7 +14,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
 export function WishlistClient() {
   const router = useRouter();
@@ -64,11 +63,9 @@ export function WishlistClient() {
       product.stock_status === 'out_of_stock' ||
       (typeof product.stock_qty === 'number' && product.stock_qty <= 0)
     ) {
-      toast.error('This product is currently out of stock');
       return;
     }
     if (!customerAuthenticated) {
-      toast.error('Please login to add items to your cart');
       router.push(`/customer/login?redirect=/wishlist`);
       return;
     }

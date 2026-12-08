@@ -13,7 +13,6 @@ import { buildCustomerLoginUrl, savePendingCustomerAction } from '@/lib/pending-
 import { formatINR, getEffectivePrice, getDiscountPercent } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/lib/types';
-import { toast } from 'sonner';
 
 const stockStyles: Record<string, { labelKey: string; defaultLabel: string; className: string; dot: string }> = {
   in_stock: {
@@ -70,13 +69,9 @@ export function ProductCard({ product, distanceKm }: { product: Product; distanc
       return;
     }
     if (product.stock_status === 'out_of_stock' || (typeof product.stock_qty === 'number' && product.stock_qty <= 0)) {
-      toast.error('This product is currently out of stock');
       return;
     }
-    const added = addToCart(product, 1);
-    if (added) {
-      toast.success(`${product.name.slice(0, 24)}... added to Cart!`);
-    }
+    addToCart(product, 1);
   };
 
   const handleToggleWishlist = (e: React.MouseEvent) => {

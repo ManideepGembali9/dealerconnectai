@@ -161,3 +161,163 @@ export async function syncSupabaseDealerPasswordIfPresent(
       .catch(() => {});
   }
 }
+
+export async function createConfirmedSupabaseCustomer(params: {
+  email: string;
+  password: string;
+  userMetadata: Record<string, unknown>;
+}): Promise<{
+  configured: boolean;
+  user: User | null;
+  error?: string;
+  status?: number;
+}> {
+  const supabaseAdmin = createSupabaseAdminClient();
+  if (!supabaseAdmin) {
+    return { configured: false, user: null };
+  }
+
+  const cleanEmail = params.email.trim().toLowerCase();
+
+  // Check if email belongs to an existing account
+  let page = 1;
+  const perPage = 200;
+  let existingUser: User | null = null;
+  while (page <= 10) {
+    const { data: listData, error } = await supabaseAdmin.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (error || !listData?.users?.length) break;
+    const found = listData.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
+    if (found) {
+      existingUser = found;
+      break;
+    }
+    if (listData.users.length < perPage) break;
+    page += 1;
+  }
+
+  if (existingUser) {
+    const { data: roleRow } = await supabaseAdmin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', existingUser.id)
+      .maybeSingle();
+
+    if (roleRow?.role && roleRow.role !== 'customer') {
+      return {
+        configured: true,
+        user: null,
+        error: `This email is registered under the ${roleRow.role} role and cannot create a Customer account.`,
+        status: 403,
+      };
+    }
+
+    return {
+      configured: true,
+      user: null,
+      error: 'An account with this email already exists. Please sign in instead.',
+      status: 409,
+    };
+  }
+
+  const { data: createdData, error: createError } = await supabaseAdmin.auth.admin.createUser({
+    email: cleanEmail,
+    password: params.password,
+    email_confirm: true,
+    user_metadata: params.userMetadata,
+  });
+
+  if (createError || !createdData?.user) {
+    const msg = createError?.message || 'Unable to create customer account.';
+    const isDuplicate = msg.toLowerCase().includes('already');
+    return {
+      configured: true,
+      user: null,
+      error: isDuplicate
+        ? 'An account with this email already exists. Please sign in instead.'
+        : msg,
+      status: isDuplicate ? 409 : 400,
+    };
+  }
+
+  await supabaseAdmin
+    .from('user_roles')
+    .insert({ user_id: createdData.user.id, role: 'customer' })
+    .then(() => {});
+
+  return { configured: true, user: createdData.user };
+}
+
+export async function ensureConfirmedSupabaseDealerUser(params: {
+  email: string;
+  password: string;
+  ownerName: string;
+  shopName: string;
+}): Promise<void> {
+  const supabaseAdmin = createSupabaseAdminClient();
+  if (!supabaseAdmin) return;
+
+  const cleanEmail = params.email.trim().toLowerCase();
+  let page = 1;
+  const perPage = 200;
+  let existingUser: User | null = null;
+  while (page <= 10) {
+    const { data: listData, error } = await supabaseAdmin.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (error || !listData?.users?.length) break;
+    const found = listData.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
+    if (found) {
+      existingUser = found;
+      break;
+    }
+    if (listData.users.length < perPage) break;
+    page += 1;
+  }
+
+  if (existingUser) {
+    const { data: roleRow } = await supabaseAdmin
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', existingUser.id)
+      .maybeSingle();
+
+    // Never overwrite Customer or Admin credentials; update only if already a dealer
+    if (roleRow?.role === 'dealer') {
+      await supabaseAdmin.auth.admin
+        .updateUserById(existingUser.id, {
+          password: params.password,
+          email_confirm: true,
+          user_metadata: {
+            ...(existingUser.user_metadata || {}),
+            full_name: params.ownerName,
+            shop_name: params.shopName,
+            portal: 'dealer',
+          },
+        })
+        .catch(() => {});
+    }
+    return;
+  }
+
+  const { data: created } = await supabaseAdmin.auth.admin.createUser({
+    email: cleanEmail,
+    password: params.password,
+    email_confirm: true,
+    user_metadata: {
+      full_name: params.ownerName,
+      shop_name: params.shopName,
+      portal: 'dealer',
+    },
+  });
+
+  if (created?.user) {
+    await supabaseAdmin
+      .from('user_roles')
+      .insert({ user_id: created.user.id, role: 'dealer' })
+      .then(() => {});
+  }
+}

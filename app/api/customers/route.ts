@@ -7,6 +7,7 @@ import {
 } from '@/lib/server-db';
 import { PORTAL_COOKIE_NAMES, signPortalSession } from '@/lib/session-token';
 import { getPinCentroid, isValidIndianPin } from '@/lib/geo';
+import { createConfirmedSupabaseCustomer } from '@/lib/supabase/admin';
 import {
   createSupabaseRouteClient,
   createSupabaseServerClient,
@@ -130,7 +131,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const action = typeof body?.action === 'string' ? body.action.trim() : '';
 
-    // 1. REAL CUSTOMER SIGN UP (Supabase Auth)
+    // 1. REAL CUSTOMER SIGN UP (Supabase Auth — immediate sign-in, no email confirmation)
     if (action === 'signup') {
       const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
       const password = typeof body?.password === 'string' ? body.password : '';
@@ -172,53 +173,93 @@ export async function POST(request: Request) {
       }
 
       const centroid = getPinCentroid(pinCode);
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+      const userMetadata = {
+        full_name: fullName,
+        phone: phone || null,
+        pin_code: pinCode,
+        preferred_city: centroid?.city || centroid?.label || `PIN ${pinCode}`,
+      };
+
+      // Prefer Admin API (email_confirm: true) so Supabase never sends signup confirmation emails
+      // and never fails with "Error sending confirmation email".
+      const adminCreate = await createConfirmedSupabaseCustomer({
         email,
         password,
-        options: {
-          data: {
-            full_name: fullName,
-            phone: phone || null,
-            pin_code: pinCode,
-            preferred_city: centroid?.city || centroid?.label || `PIN ${pinCode}`,
-          },
-        },
+        userMetadata,
       });
 
-      if (signUpError) {
-        const status = signUpError.message.toLowerCase().includes('already') ? 409 : 400;
-        return applyCookies(
-          NextResponse.json(
-            { error: signUpError.message || 'Unable to create customer account.' },
-            { status, headers: NO_STORE_HEADERS }
-          )
-        );
+      let signedInUser = null;
+
+      if (adminCreate.configured) {
+        if (!adminCreate.user) {
+          return applyCookies(
+            NextResponse.json(
+              { error: adminCreate.error || 'Unable to create customer account.' },
+              { status: adminCreate.status || 400, headers: NO_STORE_HEADERS }
+            )
+          );
+        }
+
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (signInError || !signInData.user) {
+          return applyCookies(
+            NextResponse.json(
+              {
+                error:
+                  signInError?.message ||
+                  'Account created, but automatic sign-in failed. Please try signing in.',
+              },
+              { status: 400, headers: NO_STORE_HEADERS }
+            )
+          );
+        }
+        signedInUser = signInData.user;
+      } else {
+        // Fallback when SUPABASE_SERVICE_ROLE_KEY is absent locally: only succeeds without email confirmation
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: userMetadata,
+          },
+        });
+
+        if (signUpError) {
+          const lowerMsg = signUpError.message.toLowerCase();
+          const isMailerError =
+            lowerMsg.includes('confirmation email') || lowerMsg.includes('sending confirmation');
+          const status = lowerMsg.includes('already') ? 409 : 400;
+          return applyCookies(
+            NextResponse.json(
+              {
+                error: isMailerError
+                  ? 'Signup could not auto-confirm your account. Turn off "Confirm email" in Supabase Authentication -> Providers -> Email (or configure SUPABASE_SERVICE_ROLE_KEY on the server).'
+                  : signUpError.message || 'Unable to create customer account.',
+              },
+              { status, headers: NO_STORE_HEADERS }
+            )
+          );
+        }
+
+        if (!signUpData.user || !signUpData.session) {
+          return applyCookies(
+            NextResponse.json(
+              {
+                error:
+                  'Email confirmation is enabled in Supabase Auth. Disable "Confirm email" in Supabase Dashboard (Authentication -> Providers -> Email) or set SUPABASE_SERVICE_ROLE_KEY on the server for immediate login.',
+              },
+              { status: 400, headers: NO_STORE_HEADERS }
+            )
+          );
+        }
+
+        signedInUser = signUpData.user;
       }
 
-      if (!signUpData.user) {
-        return applyCookies(
-          NextResponse.json(
-            { error: 'Signup did not return a valid Supabase user.' },
-            { status: 400, headers: NO_STORE_HEADERS }
-          )
-        );
-      }
-
-      // If email confirmation is required on Supabase Auth, session will be null until confirmed
-      if (!signUpData.session) {
-        return applyCookies(
-          NextResponse.json(
-            {
-              requiresEmailConfirmation: true,
-              message:
-                'Account created! Please check your email inbox and click the confirmation link before signing in.',
-            },
-            { status: 201, headers: NO_STORE_HEADERS }
-          )
-        );
-      }
-
-      const { profile } = await syncSupabaseCustomerProfile(supabase, signUpData.user, {
+      const { profile } = await syncSupabaseCustomerProfile(supabase, signedInUser, {
         full_name: fullName,
         phone: phone || null,
         pin_code: pinCode,
@@ -274,10 +315,7 @@ export async function POST(request: Request) {
       });
 
       if (signInError || !signInData.user) {
-        const msg =
-          signInError?.message?.toLowerCase().includes('confirm')
-            ? 'Please verify your email address before signing in.'
-            : signInError?.message || 'Invalid email or password.';
+        const msg = signInError?.message || 'Invalid email or password.';
         return applyCookies(
           NextResponse.json({ error: msg }, { status: 401, headers: NO_STORE_HEADERS })
         );

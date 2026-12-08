@@ -5,14 +5,22 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { formatCompact,formatINR,getEffectivePrice,timeAgo } from '@/lib/format';
+import {
+  isPushSubscribed,
+  isWebPushSupported,
+  subscribeToPush,
+} from '@/lib/notifications';
 import type { Dealer, Enquiry, Notification, Product } from '@/lib/types';
 import {
   ArrowUpRight,
   Bell,
+  BellRing,
+  Check,
   CheckCircle2,
   Clock,
   DollarSign,
   Eye,
+  Loader2,
   MessageSquare,
   Package,
   Plus,
@@ -21,7 +29,7 @@ import {
   TrendingUp,
   UserCheck
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 type Module01Props = {
   dealer: Dealer;
@@ -38,6 +46,34 @@ export function Module01DealerDashboard({
   notifications = [],
   onNavigateTab,
 }: Module01Props) {
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushSupported, setPushSupported] = useState(false);
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [pushHint, setPushHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPushSupported(isWebPushSupported());
+    isPushSubscribed('dealer')
+      .then((ok) => setPushSubscribed(ok))
+      .catch(() => {});
+  }, []);
+
+  const handleEnableDealerPush = async () => {
+    if (enablingPush || pushSubscribed) return;
+    setEnablingPush(true);
+    setPushHint(null);
+    try {
+      const res = await subscribeToPush(dealer.pin_code || undefined, [], 'dealer');
+      if (res.subscribed) {
+        setPushSubscribed(true);
+      } else if (res.error) {
+        setPushHint(res.error);
+      }
+    } finally {
+      setEnablingPush(false);
+    }
+  };
+
   const stats = useMemo(() => {
     const totalListed = products.length;
     const activeProducts = products.filter(
@@ -431,15 +467,38 @@ export function Module01DealerDashboard({
               Enquiry alerts, product approval updates &amp; Admin lead replies
             </p>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onNavigateTab('06-notifications')}
-            className="text-xs font-semibold gap-1"
-          >
-            View All ({notifications.length}) <ArrowUpRight className="h-3 w-3" />
-          </Button>
+          <div className="flex items-center gap-2">
+            {pushSupported && (
+              <Button
+                variant={pushSubscribed ? 'outline' : 'default'}
+                size="sm"
+                disabled={enablingPush || pushSubscribed}
+                onClick={handleEnableDealerPush}
+                className="h-7 text-[11px] font-semibold gap-1 rounded-lg"
+              >
+                {enablingPush ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : pushSubscribed ? (
+                  <Check className="h-3 w-3 text-success" />
+                ) : (
+                  <BellRing className="h-3 w-3" />
+                )}
+                {pushSubscribed ? 'Alerts On' : 'Enable Alerts'}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onNavigateTab('06-notifications')}
+              className="text-xs font-semibold gap-1"
+            >
+              View All ({notifications.length}) <ArrowUpRight className="h-3 w-3" />
+            </Button>
+          </div>
         </div>
+        {pushHint && (
+          <p className="mb-2 text-[11px] text-muted-foreground">{pushHint}</p>
+        )}
         <div className="divide-y divide-border/60">
           {notifications.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">

@@ -47,7 +47,6 @@ import { INITIAL_CATEGORIES } from '@/lib/seed-data';
 import type { Category, Dealer, Product } from '@/lib/types';
 import { haversineKm } from '@/lib/geo';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
 
 // Exactly 10 popular categories with Lucide icons (Amazon-inspired layout)
 const POPULAR_CATEGORIES_CONFIG = [
@@ -219,7 +218,6 @@ export function HomeClient() {
 
         recognition.onerror = () => {
           setIsListening(false);
-          toast.error('Could not access microphone');
         };
 
         recognition.onend = () => {
@@ -249,10 +247,7 @@ export function HomeClient() {
     const file = e.target.files?.[0];
     if (!file) return;
     setPhotoModalOpen(false);
-    toast.success('Analyzing product photo with AI...');
-    setTimeout(() => {
-      router.push('/search?q=electronics&filter=photo_search');
-    }, 800);
+    router.push('/search?q=electronics&filter=photo_search');
   };
 
   const userLat = location.lat ?? 16.9034;

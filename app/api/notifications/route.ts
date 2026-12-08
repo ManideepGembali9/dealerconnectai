@@ -5,6 +5,10 @@ import {
   getServerDb,
   mutateServerDb,
 } from '@/lib/server-db';
+import {
+  dispatchWebPushNotifications,
+  type PushDeliverySummary,
+} from '@/lib/web-push-server';
 import type { PushNotification } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +23,42 @@ export async function GET(request: Request) {
   if (scope === 'admin_push') {
     if (!auth.admin) return unauthorizedResponse('Admin authorization required', 403);
     return NextResponse.json({ pushNotifications: db.pushNotifications });
+  }
+
+  if (scope === 'broadcasts') {
+    if (auth.admin) {
+      return NextResponse.json({ pushNotifications: db.pushNotifications });
+    }
+    const filtered = db.pushNotifications.filter((b) => {
+      if (b.target_audience === 'all') return Boolean(auth.customer || auth.dealer);
+      if (b.target_audience === 'customers') return Boolean(auth.customer);
+      if (b.target_audience === 'dealers') return Boolean(auth.dealer);
+      if (b.target_audience === 'specific' && Array.isArray(b.target_user_ids)) {
+        const targets = b.target_user_ids
+          .flatMap((id) => String(id).split(','))
+          .map((id) => id.trim().toLowerCase())
+          .filter(Boolean);
+        if (auth.customer) {
+          if (
+            targets.includes(auth.customer.sub.toLowerCase()) ||
+            targets.includes(auth.customer.email.toLowerCase())
+          ) {
+            return true;
+          }
+        }
+        if (auth.dealer) {
+          const dEmail = (auth.dealerRecord?.email || auth.dealer.email || '').toLowerCase();
+          if (
+            targets.includes(auth.dealer.dealerId!.toLowerCase()) ||
+            (dEmail && targets.includes(dEmail))
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    });
+    return NextResponse.json({ pushNotifications: filtered });
   }
 
   if (scope === 'admin') {
@@ -88,13 +128,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Title and message body are required.' }, { status: 400 });
     }
 
+    const targetUserIds = Array.isArray(body?.target_user_ids)
+      ? body.target_user_ids.map(String).map((v: string) => v.trim()).filter(Boolean)
+      : null;
+
     const result = mutateServerDb((state, emit) => {
       const push: PushNotification = {
         id: `push-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title,
         body: messageBody,
         target_audience: audience,
-        target_user_ids: Array.isArray(body?.target_user_ids) ? body.target_user_ids : null,
+        target_user_ids: targetUserIds && targetUserIds.length > 0 ? targetUserIds : null,
         sent_by: auth.admin!.email,
         sent_at: new Date().toISOString(),
         delivery_status: 'sent',
@@ -112,15 +156,15 @@ export async function POST(request: Request) {
             message: messageBody,
             dealerId: d.id,
             relatedRecordId: push.id,
-            linkUrl: '/dealer?tab=10-notifications',
+            linkUrl: '/dealer?tab=06-notifications',
           });
         }
       }
 
-      if (audience === 'specific' && Array.isArray(body?.target_user_ids)) {
-        for (const uid of body.target_user_ids) {
+      if (audience === 'all' || audience === 'customers') {
+        for (const c of state.customers) {
           createNotificationInState(state, {
-            recipientId: String(uid),
+            recipientId: c.id,
             recipientRole: 'customer',
             type: 'system',
             title,
@@ -131,17 +175,91 @@ export async function POST(request: Request) {
         }
       }
 
+      if (audience === 'specific' && push.target_user_ids) {
+        const normalizedTargets = push.target_user_ids
+          .flatMap((entry) => String(entry).split(','))
+          .map((v) => v.trim())
+          .filter(Boolean);
+
+        for (const rawTarget of normalizedTargets) {
+          const lower = rawTarget.toLowerCase();
+          const matchedDealer = state.dealers.find(
+            (dl) => dl.id.toLowerCase() === lower || dl.email.toLowerCase() === lower
+          );
+          if (matchedDealer) {
+            createNotificationInState(state, {
+              recipientId: matchedDealer.id,
+              recipientRole: 'dealer',
+              type: 'system',
+              title,
+              message: messageBody,
+              dealerId: matchedDealer.id,
+              relatedRecordId: push.id,
+              linkUrl: '/dealer?tab=06-notifications',
+            });
+          } else {
+            createNotificationInState(state, {
+              recipientId: rawTarget,
+              recipientRole: 'customer',
+              type: 'system',
+              title,
+              message: messageBody,
+              relatedRecordId: push.id,
+              linkUrl: '/customer/notifications',
+            });
+          }
+        }
+      }
+
       emit({
         topic: 'notifications',
         action: 'created',
         recordId: push.id,
-        recipientRole: audience === 'dealers' ? 'dealer' : 'all',
+        recipientRole: audience === 'dealers' ? 'dealer' : audience === 'customers' ? 'customer' : 'all',
       });
 
       return { pushNotification: push };
     });
 
-    return NextResponse.json(result, { status: 201 });
+    const delivery: PushDeliverySummary = await dispatchWebPushNotifications({
+      title,
+      body: messageBody,
+      targetAudience: audience,
+      targetUserIds: result.pushNotification.target_user_ids,
+      pushId: result.pushNotification.id,
+    });
+
+    const deliveryStatus: PushNotification['delivery_status'] =
+      delivery.totalTargets > 0 && delivery.sentCount === 0 && delivery.failedCount > 0
+        ? 'failed'
+        : 'sent';
+
+    mutateServerDb((state) => {
+      state.pushNotifications = state.pushNotifications.map((item) =>
+        item.id === result.pushNotification.id
+          ? {
+              ...item,
+              delivery_status: deliveryStatus,
+              sent_count: delivery.sentCount,
+              failed_count: delivery.failedCount,
+              removed_count: delivery.removedCount,
+            }
+          : item
+      );
+    });
+
+    const updatedPush: PushNotification = {
+      ...result.pushNotification,
+      delivery_status: deliveryStatus,
+      sent_count: delivery.sentCount,
+      failed_count: delivery.failedCount,
+      removed_count: delivery.removedCount,
+    };
+
+    return NextResponse.json(
+      { pushNotification: updatedPush, delivery },
+      { status: 201 }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to send broadcast';
     return NextResponse.json({ error: message }, { status: 500 });

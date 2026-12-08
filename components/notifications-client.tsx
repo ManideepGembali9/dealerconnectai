@@ -37,7 +37,6 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback,useEffect,useState } from 'react';
-import { toast } from 'sonner';
 
 export function NotificationsClient() {
   const { location } = useApp();
@@ -48,6 +47,7 @@ export function NotificationsClient() {
   const [subLoading, setSubLoading] = useState(true);
   const [prefs, setPrefs] = useState({ in_stock: true, price_drop: true, nearby: true });
   const [updatingPrefs, setUpdatingPrefs] = useState(false);
+  const [subFeedback, setSubFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setPrefs(getNotificationPrefs());
@@ -93,28 +93,38 @@ export function NotificationsClient() {
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   const handleSubscribe = async () => {
+    if (!customer) {
+      setSubFeedback('Please sign in to your customer account to enable push notifications.');
+      return;
+    }
     setSubLoading(true);
+    setSubFeedback(null);
     try {
-      const { subscribed: ok, error } = await subscribeToPush(location.pinCode ?? undefined);
+      const { subscribed: ok, error } = await subscribeToPush(location.pinCode ?? undefined, [], 'customer');
       if (ok) {
         setSubscribed(true);
-        toast.success('Push notifications enabled');
+        setSubFeedback('Push notifications enabled on this device.');
       } else {
-        toast.error(error ?? 'Failed to subscribe');
+        setSubFeedback(error ?? 'Failed to enable push notifications.');
       }
-    } catch (e: any) {
-      toast.error(e.message ?? 'Subscription failed');
+    } catch (e: unknown) {
+      setSubFeedback(e instanceof Error ? e.message : 'Subscription failed.');
     } finally { setSubLoading(false); }
   };
 
   const handleUnsubscribe = async () => {
     setSubLoading(true);
+    setSubFeedback(null);
     try {
-      await unsubscribeFromPush();
-      setSubscribed(false);
-      toast.success('Push notifications disabled');
-    } catch (e: any) {
-      toast.error(e.message ?? 'Failed to unsubscribe');
+      const res = await unsubscribeFromPush('customer');
+      if (res.error) {
+        setSubFeedback(res.error);
+      } else {
+        setSubscribed(false);
+        setSubFeedback('Push notifications disabled.');
+      }
+    } catch (e: unknown) {
+      setSubFeedback(e instanceof Error ? e.message : 'Failed to unsubscribe.');
     } finally { setSubLoading(false); }
   };
 
@@ -125,16 +135,14 @@ export function NotificationsClient() {
     setUpdatingPrefs(true);
     try {
       await updatePushPreferences(newPrefs, location.pinCode ?? undefined);
-      toast.success('Preferences updated');
-    } catch (e: any) {
-      toast.error('Failed to sync preferences');
+    } catch {
+      // Keep local preference even if push subscription sync is skipped
     } finally { setUpdatingPrefs(false); }
   };
 
   const handleMarkAllRead = async () => {
     await markAllNotificationsRead();
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    toast.success('All notifications marked as read');
   };
 
   const handleMarkRead = async (id: string) => {
@@ -206,9 +214,14 @@ export function NotificationsClient() {
               <p className="font-semibold">No Notifications Yet</p>
               <p className="mt-1 text-sm text-muted-foreground">Subscribe to push notifications and start watching products to receive alerts.</p>
               {!subscribed && (
-                <Button className="mt-4" onClick={handleSubscribe} disabled={subLoading}>
-                  <BellRing className="mr-1.5 h-4 w-4" /> Enable Notifications
-                </Button>
+                <div className="mt-4 space-y-2">
+                  <Button onClick={handleSubscribe} disabled={subLoading}>
+                    <BellRing className="mr-1.5 h-4 w-4" /> Enable Notifications
+                  </Button>
+                  {subFeedback && (
+                    <p className="text-xs text-muted-foreground">{subFeedback}</p>
+                  )}
+                </div>
               )}
             </Card>
           ) : (
@@ -302,6 +315,9 @@ export function NotificationsClient() {
                 {subscribed ? 'Disable' : 'Enable'}
               </Button>
             </div>
+            {subFeedback && (
+              <p className="mt-3 text-xs text-muted-foreground">{subFeedback}</p>
+            )}
           </Card>
 
           {/* Preferences */}

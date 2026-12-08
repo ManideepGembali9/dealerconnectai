@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { Bell, CheckCircle2, Globe, Monitor, Moon, Sun } from 'lucide-react';
-import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { useApp } from '@/lib/providers';
 import type { Language } from '@/lib/i18n';
@@ -48,7 +47,6 @@ export function CustomerPreferencesClient() {
   const handleThemeChange = (nextTheme: string) => {
     setTheme(nextTheme);
     setSavedMessage(`Theme preference updated to ${nextTheme}.`);
-    toast.success(`Theme switched to ${nextTheme}`);
   };
 
   const handleLanguageChange = async (code: Language, label: string) => {
@@ -59,7 +57,6 @@ export function CustomerPreferencesClient() {
       });
     }
     setSavedMessage(`Language updated to ${label}.`);
-    toast.success(`Language changed to ${label}`);
   };
 
   const handleToggleNotification = async (
@@ -69,8 +66,13 @@ export function CustomerPreferencesClient() {
     const next = { ...notifPrefs, [key]: value };
     setNotifState(next);
     setNotificationPrefs(next);
-    await subscribeToPush(customer?.pin_code || undefined);
-    await updatePushPreferences(next, customer?.pin_code || undefined);
+    if (value) {
+      const pushRes = await subscribeToPush(customer?.pin_code || undefined, [], 'customer');
+      if (!pushRes.subscribed && pushRes.error) {
+        setSavedMessage(pushRes.error);
+      }
+    }
+    await updatePushPreferences(next, customer?.pin_code || undefined, 'customer');
     if (customer) {
       await updateCustomerProfile({
         preferences: {
@@ -82,7 +84,9 @@ export function CustomerPreferencesClient() {
         },
       });
     }
-    setSavedMessage('Notification preferences saved.');
+    if (value || !next.in_stock && !next.price_drop && !next.nearby) {
+      setSavedMessage('Notification preferences saved.');
+    }
   };
 
   return (

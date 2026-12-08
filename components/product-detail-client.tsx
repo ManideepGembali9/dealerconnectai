@@ -46,7 +46,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
 
 const stockConfig = {
   in_stock: { label: 'In Stock', color: 'text-success', bg: 'bg-success/10', dot: 'bg-success' },
@@ -66,6 +65,7 @@ export function ProductDetailClient({ id }: { id: string }) {
   const [loading, setLoading] = useState(true);
   const [imageIdx, setImageIdx] = useState(0);
   const [addedToCartNotice, setAddedToCartNotice] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [enquiryModalOpen, setEnquiryModalOpen] = useState(false);
   const [enquiryTargetDealer, setEnquiryTargetDealer] = useState<Dealer | null>(null);
 
@@ -246,7 +246,11 @@ export function ProductDetailClient({ id }: { id: string }) {
     if (navigator.share) {
       try { await navigator.share({ title: product.name, url }); } catch { }
     } else {
-      try { await navigator.clipboard.writeText(url); toast.success('Link copied!'); } catch { }
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopiedLink(true);
+        setTimeout(() => setCopiedLink(false), 2000);
+      } catch { }
     }
   };
 
@@ -394,7 +398,6 @@ export function ProductDetailClient({ id }: { id: string }) {
                   if (added) {
                     setAddedToCartNotice(true);
                     setTimeout(() => setAddedToCartNotice(false), 2500);
-                    toast.success('Added to your Shopping Cart!');
                   }
                 }}
                 className="w-full h-12 rounded-xl text-sm font-bold shadow-xs"
@@ -467,7 +470,9 @@ export function ProductDetailClient({ id }: { id: string }) {
               >
                 <Scale className="mr-1.5 h-4 w-4" /> {inCompare ? 'Comparing' : 'Compare'}
               </Button>
-              <Button variant="outline" onClick={handleShare} className="rounded-xl"><Share2 className="h-4 w-4" /></Button>
+              <Button variant="outline" onClick={handleShare} className="rounded-xl" title={copiedLink ? 'Link copied' : 'Share product'}>
+                {copiedLink ? <Check className="h-4 w-4 text-success" /> : <Share2 className="h-4 w-4" />}
+              </Button>
             </div>
           </div>
 

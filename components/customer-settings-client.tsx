@@ -15,7 +15,6 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -89,7 +88,6 @@ export function CustomerSettingsClient() {
     setNewPassword('');
     setConfirmPassword('');
     setSuccess('Password updated securely.');
-    toast.success('Password changed successfully.');
   };
 
   const handlePrivacyToggle = async (
@@ -117,7 +115,6 @@ export function CustomerSettingsClient() {
 
   const handleCustomerLogout = async () => {
     await signOut('customer');
-    toast.success('Logged out of Customer App');
     router.push('/customer/login');
   };
 
@@ -157,7 +154,7 @@ export function CustomerSettingsClient() {
                   <p className="text-xs text-muted-foreground">
                     {verified
                       ? 'Your customer account is verified via Supabase Authentication.'
-                      : 'Sign in via Google OAuth or confirm your Supabase signup email to verify.'}
+                      : 'Your customer account is active and signed in via Supabase Authentication.'}
                   </p>
                 </div>
               </div>

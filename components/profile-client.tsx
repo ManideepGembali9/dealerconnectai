@@ -32,12 +32,13 @@ import { useAuth } from '@/lib/auth';
 import { apiSync } from '@/lib/api-sync';
 import {
   getNotificationPrefs,
+  isPushSubscribed,
   setNotificationPrefs,
   subscribeToPush,
+  unsubscribeFromPush,
   updatePushPreferences,
 } from '@/lib/notifications';
 import type { DealerApplication } from '@/lib/types';
-import { toast } from 'sonner';
 
 const NAV_PROFILE_OPTIONS = [
   {
@@ -74,6 +75,7 @@ export function ProfileClient() {
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [savingNotif, setSavingNotif] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
   // Logged-out users visiting /profile go directly to My Profile login page
   useEffect(() => {
@@ -82,18 +84,35 @@ export function ProfileClient() {
     }
   }, [authLoading, customer, router]);
 
-  // Load persisted notification preference from customer profile & notification store
+  // Load persisted notification preference from customer profile & real browser push status
   useEffect(() => {
     if (!customer) return;
+    let active = true;
     const prefs = (customer.preferences || {}) as Record<string, unknown>;
-    if (typeof prefs.notifications === 'boolean') {
-      setNotificationsEnabled(prefs.notifications);
-    } else {
-      const localPrefs = getNotificationPrefs();
-      setNotificationsEnabled(
-        Boolean(localPrefs.in_stock || localPrefs.price_drop || localPrefs.nearby)
-      );
-    }
+    const prefEnabled =
+      typeof prefs.notifications === 'boolean'
+        ? prefs.notifications
+        : Boolean(
+            getNotificationPrefs().in_stock ||
+              getNotificationPrefs().price_drop ||
+              getNotificationPrefs().nearby
+          );
+    setNotificationsEnabled(prefEnabled);
+
+    isPushSubscribed('customer')
+      .then((subscribed) => {
+        if (!active) return;
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied') {
+          setNotificationsEnabled(false);
+        } else if (subscribed) {
+          setNotificationsEnabled(true);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, [customer]);
 
   // Load customer's dealer application status from shared server API
@@ -122,6 +141,7 @@ export function ProfileClient() {
   const handleToggleNotifications = async (checked: boolean) => {
     if (!customer || savingNotif) return;
     setSavingNotif(true);
+    setNotifFeedback(null);
     setNotificationsEnabled(checked);
     try {
       const nextPrefs = {
@@ -131,9 +151,17 @@ export function ProfileClient() {
       };
       setNotificationPrefs(nextPrefs);
       if (checked) {
-        await subscribeToPush(customer.pin_code || undefined);
+        const pushRes = await subscribeToPush(customer.pin_code || undefined, [], 'customer');
+        if (!pushRes.subscribed) {
+          setNotificationsEnabled(false);
+          setNotifFeedback(pushRes.error || 'Could not enable push notifications on this device.');
+          setSavingNotif(false);
+          return;
+        }
+      } else {
+        await unsubscribeFromPush('customer');
       }
-      await updatePushPreferences(nextPrefs, customer.pin_code || undefined);
+      await updatePushPreferences(nextPrefs, customer.pin_code || undefined, 'customer');
       const res = await updateCustomerProfile({
         preferences: {
           ...(customer.preferences || {}),
@@ -145,13 +173,11 @@ export function ProfileClient() {
       });
       if (res.error) {
         setNotificationsEnabled(!checked);
-        toast.error(res.error);
-      } else {
-        toast.success(checked ? 'Notifications turned ON' : 'Notifications turned OFF');
+        setNotifFeedback(res.error);
       }
     } catch {
       setNotificationsEnabled(!checked);
-      toast.error('Failed to update notification setting.');
+      setNotifFeedback('Failed to update notification setting.');
     } finally {
       setSavingNotif(false);
     }
@@ -246,19 +272,24 @@ export function ProfileClient() {
             })}
 
             {/* Option 5: Get Notifications Toggle */}
-            <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-foreground">
-                  <Bell className="h-4 w-4" />
+            <div className="px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-foreground">
+                    <Bell className="h-4 w-4" />
+                  </div>
+                  <span className="text-sm font-medium text-foreground">Get Notifications</span>
                 </div>
-                <span className="text-sm font-medium text-foreground">Get Notifications</span>
+                <Switch
+                  aria-label="Get Notifications"
+                  checked={notificationsEnabled}
+                  disabled={savingNotif}
+                  onCheckedChange={handleToggleNotifications}
+                />
               </div>
-              <Switch
-                aria-label="Get Notifications"
-                checked={notificationsEnabled}
-                disabled={savingNotif}
-                onCheckedChange={handleToggleNotifications}
-              />
+              {notifFeedback && (
+                <p className="mt-1.5 pl-11 text-[11px] text-muted-foreground">{notifFeedback}</p>
+              )}
             </div>
           </div>
         </section>

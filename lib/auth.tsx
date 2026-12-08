@@ -84,8 +84,6 @@ type AuthContextType = {
     pinCode: string
   ) => Promise<{
     error: string | null;
-    requiresEmailConfirmation?: boolean;
-    message?: string;
   }>;
   signInWithGoogle: () => Promise<{
     error: string | null;
@@ -283,25 +281,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const restoreDealerSlice = useCallback(async () => {
     const savedDealerId = readStoredDealerId();
-    if (!savedDealerId) {
-      setDealer(null);
-      return;
-    }
     try {
-      const dealers = await getDbDealers();
-      const found = dealers.find((d) => d.id === savedDealerId) || null;
-      if (found && found.status === 'approved') {
-        setDealer(found);
-      } else if (found && found.status === 'pending') {
-        // Pending dealer can view pending verification status, not active dashboard
-        setDealer(found);
-      } else {
-        setDealer(null);
-        localStorage.removeItem(STORAGE_KEYS.dealerSession);
-        localStorage.removeItem(STORAGE_KEYS.legacyDealerId);
+      const res = await fetch('/api/auth/session?portal=dealer', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const serverDealer = data?.dealer as Dealer | undefined;
+        if (data?.authenticated && serverDealer && serverDealer.status === 'approved') {
+          persistDealerSession(serverDealer.id, serverDealer.email);
+          setDealer(serverDealer);
+          return;
+        }
+        const resolvedId = data?.session?.dealerId || savedDealerId;
+        if (data?.authenticated && resolvedId) {
+          const dealers = await getDbDealers();
+          const found = dealers.find((d) => d.id === resolvedId) || null;
+          if (found && found.status === 'approved') {
+            persistDealerSession(found.id, found.email);
+            setDealer(found);
+            return;
+          }
+        }
       }
-    } catch {
       setDealer(null);
+      localStorage.removeItem(STORAGE_KEYS.dealerSession);
+      localStorage.removeItem(STORAGE_KEYS.legacyDealerId);
+    } catch {
+      if (!savedDealerId) {
+        setDealer(null);
+        return;
+      }
+      try {
+        const dealers = await getDbDealers();
+        const found = dealers.find((d) => d.id === savedDealerId) || null;
+        if (found && found.status === 'approved') {
+          setDealer(found);
+        } else {
+          setDealer(null);
+        }
+      } catch {
+        setDealer(null);
+      }
     }
   }, []);
 
@@ -460,8 +482,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       pinCode: string
     ): Promise<{
       error: string | null;
-      requiresEmailConfirmation?: boolean;
-      message?: string;
     }> => {
       try {
         const lowerEmail = email.toLowerCase().trim();
@@ -473,14 +493,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           pin_code: pinCode.trim(),
         });
 
-        if (signupRes.requiresEmailConfirmation || !signupRes.customer) {
-          return {
-            error: null,
-            requiresEmailConfirmation: true,
-            message:
-              signupRes.message ||
-              'Account created! Please check your email inbox to confirm your account before signing in.',
-          };
+        if (!signupRes?.customer) {
+          return { error: 'Account creation did not complete. Please try again.' };
         }
 
         const newProfile = signupRes.customer;

@@ -1,4 +1,7 @@
 export const OAUTH_NEXT_COOKIE = 'dc_oauth_next';
+export const OAUTH_PORTAL_COOKIE = 'dc_oauth_portal';
+
+export type OAuthPortal = 'customer' | 'dealer';
 
 /**
  * Ensures customer Google login redirects stay strictly within the Customer App.
@@ -22,6 +25,25 @@ export function sanitizeCustomerRedirect(
     return fallback;
   }
   return trimmed;
+}
+
+export function sanitizeDealerRedirect(
+  nextPath: string | null | undefined,
+  fallback = '/dealer'
+): string {
+  if (!nextPath || typeof nextPath !== 'string') return fallback;
+  const trimmed = nextPath.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return fallback;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === '/dealer' ||
+    lower.startsWith('/dealer?') ||
+    lower.startsWith('/dealer/login') ||
+    lower.startsWith('/dealer/register')
+  ) {
+    return trimmed;
+  }
+  return fallback;
 }
 
 function isLocalHostname(hostname: string): boolean {

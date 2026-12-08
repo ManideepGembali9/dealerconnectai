@@ -8,7 +8,7 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
-  serverExternalPackages: ['nodemailer'],
+  serverExternalPackages: ['nodemailer', 'web-push'],
   images: { unoptimized: true },
   webpack: (config) => {
     config.module = config.module || {};

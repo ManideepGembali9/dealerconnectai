@@ -26,7 +26,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter,useSearchParams } from 'next/navigation';
 import { useEffect,useRef,useState } from 'react';
-import { toast } from 'sonner';
 
 export function MessagesClient() {
   const searchParams = useSearchParams();
@@ -59,7 +58,7 @@ export function MessagesClient() {
         const convos = await fetchConversations();
         setConversations(convos);
       } catch (e) {
-        toast.error('Failed to load messages');
+        console.error(e);
       } finally {
         setLoading(false);
       }
@@ -95,7 +94,6 @@ export function MessagesClient() {
       await markMessagesRead(dealer.id);
       setConversations((prev) => prev.map((c) => c.dealer.id === dealer.id ? { ...c, unreadCount: 0 } : c));
     } catch {
-      toast.error('Failed to load conversation');
     }
   };
 
@@ -109,7 +107,6 @@ export function MessagesClient() {
         setInput('');
       }
     } catch {
-      toast.error('Failed to send message');
     } finally {
       setSending(false);
     }
@@ -134,7 +131,6 @@ export function MessagesClient() {
         setMessages((prev) => [...prev, msg]);
       }
     } catch {
-      toast.error('Failed to upload image');
     } finally {
       setUploading(false);
     }

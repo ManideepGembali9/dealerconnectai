@@ -21,7 +21,6 @@ import {
   Store,
 } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
-import { toast } from 'sonner';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -137,9 +136,7 @@ export function CustomerEnquiriesClient() {
             : item
         )
       );
-      toast.success('Follow-up message sent to dealer!');
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to send reply');
+    } catch {
     } finally {
       setSendingReplyId(null);
     }

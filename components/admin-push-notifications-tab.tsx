@@ -7,10 +7,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select,SelectContent,SelectItem,SelectTrigger,SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { getDbNotifications,sendDbNotification } from '@/lib/firebase-db';
+import { apiSync } from '@/lib/api-sync';
+import { getDbNotifications } from '@/lib/firebase-db';
 import { timeAgo } from '@/lib/format';
 import type { PushNotification } from '@/lib/supabase';
-import { Bell,CheckCircle2,Clock,Loader2,Send,ShieldCheck } from 'lucide-react';
+import { AlertCircle, Bell,CheckCircle2,Clock,Loader2,Send,ShieldCheck } from 'lucide-react';
 import { useEffect,useState } from 'react';
 import { toast } from 'sonner';
 
@@ -27,7 +28,7 @@ export function AdminPushNotificationsTab() {
 
   const loadNotifications = async () => {
     try {
-      const data = await getDbNotifications();
+      const data = await getDbNotifications('admin_push');
       setNotifications(data);
     } catch {}
   };
@@ -45,19 +46,38 @@ export function AdminPushNotificationsTab() {
 
     setSending(true);
     try {
-      const newNotif = await sendDbNotification({
+      const audienceLabel = form.target_audience.replace('_', ' ');
+      const { pushNotification: newNotif, delivery } = await apiSync.sendPushNotificationWithDelivery({
         title: form.title.trim(),
         body: form.body.trim(),
         target_audience: form.target_audience,
-        target_user_ids: form.target_audience === 'specific' && form.specific_user ? [form.specific_user] : null,
-        sent_by: 'Admin Command Center',
+        target_user_ids:
+          form.target_audience === 'specific' && form.specific_user.trim()
+            ? form.specific_user
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : null,
       });
 
       setNotifications((prev) => [newNotif, ...prev]);
       setForm({ title: '', body: '', target_audience: 'all', specific_user: '' });
-      toast.success(`Push notification sent to ${form.target_audience.replace('_', ' ')}!`);
-    } catch {
-      toast.error('Failed to send notification');
+
+      if (delivery && !delivery.configured) {
+        toast.info(
+          'Notification saved in-app. Add VAPID keys in Vercel to enable background device push.'
+        );
+      } else if (delivery && delivery.sentCount > 0) {
+        toast.success(
+          `Push notification delivered to ${delivery.sentCount} device${delivery.sentCount === 1 ? '' : 's'} (${audienceLabel}).`
+        );
+      } else {
+        toast.success(
+          `Notification saved for ${audienceLabel}. No subscribed browser push devices matched yet.`
+        );
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send notification');
     } finally {
       setSending(false);
     }
@@ -184,9 +204,18 @@ export function AdminPushNotificationsTab() {
                     <td className="px-3.5 py-3 text-xs text-muted-foreground">{n.sent_by || 'Admin'}</td>
                     <td className="px-3.5 py-3 text-xs text-muted-foreground">{timeAgo(n.sent_at)}</td>
                     <td className="px-3.5 py-3 text-right">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Sent
-                      </span>
+                      {n.delivery_status === 'failed' ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-destructive">
+                          <AlertCircle className="h-3.5 w-3.5" /> Failed
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {typeof n.sent_count === 'number' && n.sent_count > 0
+                            ? `Sent (${n.sent_count} push)`
+                            : 'Sent'}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))

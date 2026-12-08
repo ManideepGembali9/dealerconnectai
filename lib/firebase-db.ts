@@ -599,10 +599,10 @@ export async function markDbMessagesRead(dealerId: string, customerId: string): 
 
 // ==================== NOTIFICATIONS ====================
 
-export async function getDbNotifications(): Promise<PushNotification[]> {
+export async function getDbNotifications(scope: 'admin_push' | 'broadcasts' = 'broadcasts'): Promise<PushNotification[]> {
   if (typeof window !== 'undefined') {
     try {
-      const serverList = await apiSync.fetchPushNotifications();
+      const serverList = await apiSync.fetchPushNotifications(scope);
       setLocal(KEY_NOTIFICATIONS, serverList);
       return serverList;
     } catch { }
@@ -640,36 +640,13 @@ export async function getDbNotifications(): Promise<PushNotification[]> {
 export async function sendDbNotification(
   payload: Omit<PushNotification, 'id' | 'sent_at' | 'delivery_status'>
 ): Promise<PushNotification> {
-  let newNotif: PushNotification | null = null;
-  if (typeof window !== 'undefined') {
-    try {
-      newNotif = await apiSync.sendPushNotification(payload);
-    } catch {
-      // ignore if non-admin internal fallback call
-    }
-  }
-  if (!newNotif) {
-    newNotif = {
-      ...payload,
-      id: `notif-${Date.now()}`,
-      sent_at: new Date().toISOString(),
-      delivery_status: 'sent',
-    };
-  }
+  const result = await apiSync.sendPushNotificationWithDelivery(payload);
+  const newNotif = result.pushNotification;
 
   const current = getLocal<PushNotification[]>(KEY_NOTIFICATIONS, []);
-  const updated = [newNotif, ...current.filter((n) => n.id !== newNotif!.id)];
+  const updated = [newNotif, ...current.filter((n) => n.id !== newNotif.id)];
   setLocal(KEY_NOTIFICATIONS, updated);
-  await writeFirestoreDoc('push_notifications', newNotif.id, newNotif, false);
-
-  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-    try {
-      new Notification(newNotif.title, {
-        body: newNotif.body,
-        icon: '/icons/icon-192x192.png',
-      });
-    } catch { }
-  }
+  await writeFirestoreDoc('push_notifications', newNotif.id, newNotif, false).catch(() => {});
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('dc-notification-sent', { detail: newNotif }));

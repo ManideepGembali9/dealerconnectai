@@ -10,7 +10,6 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { timeAgo } from '@/lib/format';
-import { toast } from 'sonner';
 
 export function CustomerSearchHistoryClient() {
   const router = useRouter();
@@ -43,8 +42,7 @@ export function CustomerSearchHistoryClient() {
     try {
       await supabase.from('customer_search_history').delete().eq('user_id', customer.id);
       setHistory([]);
-      toast.success('Search history cleared');
-    } catch { toast.error('Failed to clear history'); }
+    } catch { }
   };
 
   if (authLoading || loading) {

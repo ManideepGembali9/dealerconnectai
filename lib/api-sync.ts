@@ -279,9 +279,31 @@ export const apiSync = {
     return data.notifications || [];
   },
 
-  fetchPushNotifications: async (): Promise<PushNotification[]> => {
-    const data = await apiJson<{ pushNotifications: PushNotification[] }>('/api/notifications?scope=admin_push');
+  fetchPushNotifications: async (scope: 'admin_push' | 'broadcasts' = 'admin_push'): Promise<PushNotification[]> => {
+    const data = await apiJson<{ pushNotifications: PushNotification[] }>(`/api/notifications?scope=${scope}`);
     return data.pushNotifications || [];
+  },
+
+  sendPushNotificationWithDelivery: async (payload: {
+    title: string;
+    body: string;
+    target_audience: PushNotification['target_audience'];
+    target_user_ids?: string[] | null;
+  }): Promise<{
+    pushNotification: PushNotification;
+    delivery?: {
+      configured: boolean;
+      totalTargets: number;
+      sentCount: number;
+      failedCount: number;
+      removedCount: number;
+      error?: string;
+    };
+  }> => {
+    return apiJson('/api/notifications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   sendPushNotification: async (payload: {
@@ -362,9 +384,7 @@ export const apiSync = {
     pin_code: string;
   }) =>
     apiJson<{
-      customer?: CustomerProfile;
-      requiresEmailConfirmation?: boolean;
-      message?: string;
+      customer: CustomerProfile;
       customerState?: CustomerStatePayload | null;
     }>('/api/customers', {
       method: 'POST',

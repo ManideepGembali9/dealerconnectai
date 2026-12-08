@@ -28,7 +28,6 @@ export function CustomerSignupClient() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [redirectParam, setRedirectParam] = useState('');
 
@@ -106,11 +105,6 @@ export function CustomerSignupClient() {
       );
       if (signUpRes.error) {
         setError(signUpRes.error);
-      } else if (signUpRes.requiresEmailConfirmation) {
-        setInfoMessage(
-          signUpRes.message ||
-            'Account created! Please check your email inbox and confirm your account before signing in.'
-        );
       } else {
         const centroid = getPinCentroid(cleanPin);
         setLocation({
@@ -158,12 +152,6 @@ export function CustomerSignupClient() {
               Create Account
             </div>
           </div>
-
-          {infoMessage && (
-            <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/60 px-3 py-2.5 text-xs font-medium text-foreground">
-              <span>{infoMessage}</span>
-            </div>
-          )}
 
           {error && (
             <div className="flex items-start gap-2 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs font-medium text-foreground">

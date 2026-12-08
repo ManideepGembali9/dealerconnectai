@@ -11,7 +11,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/lib/auth';
 import { supabase, type Product, type Dealer } from '@/lib/supabase';
 import { formatINR, getEffectivePrice } from '@/lib/format';
-import { toast } from 'sonner';
 
 export function CustomerFavoritesClient() {
   const router = useRouter();
@@ -45,8 +44,7 @@ export function CustomerFavoritesClient() {
       await supabase.from('customer_favorites').delete().eq('user_id', customer.id).eq('type', type).eq(type === 'product' ? 'product_id' : 'dealer_id', id);
       if (type === 'product') setProducts((prev) => prev.filter((p) => p.id !== id));
       else setDealers((prev) => prev.filter((d) => d.id !== id));
-      toast.success('Removed from favorites');
-    } catch { toast.error('Failed to remove'); }
+    } catch { }
   };
 
   if (authLoading || loading) {

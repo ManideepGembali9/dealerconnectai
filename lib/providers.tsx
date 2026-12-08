@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
-import { toast } from 'sonner';
 import { apiSync } from './api-sync';
 import { Language, t as translate, LANGUAGES } from './i18n';
 import type { AppSettings, Product, ThemePreset } from './types';
@@ -460,7 +459,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       product.stock_status === 'out_of_stock' ||
       (typeof product.stock_qty === 'number' && product.stock_qty <= 0)
     ) {
-      toast.error(`${product.name} is currently out of stock`);
       return false;
     }
 
@@ -480,7 +478,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       let updated: CartItem[];
       if (existing) {
         if (existing.quantity >= maxQty) {
-          toast.info(`Maximum available stock (${maxQty}) already in cart`);
           addedOk = false;
           return prev;
         }
@@ -553,7 +550,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!matches) return item;
 
           if (item.product.stock_status === 'out_of_stock' && qty > item.quantity) {
-            toast.error(`${item.product.name} is currently out of stock`);
             return item;
           }
           const maxQty =
@@ -561,7 +557,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ? item.product.stock_qty
               : 99;
           if (qty > maxQty) {
-            toast.info(`Only ${maxQty} unit${maxQty > 1 ? 's' : ''} available in store`);
             return { ...item, quantity: maxQty };
           }
           return { ...item, quantity: qty };

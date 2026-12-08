@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { Toaster as Sonner } from 'sonner';
 
@@ -7,6 +8,19 @@ type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = 'system' } = useTheme();
+  const pathname = usePathname() || '/';
+
+  // Only show toast popups inside Admin and Dealer management portals, never on Customer pages
+  const isPortalRoute =
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/dealer' ||
+    pathname === '/dealer/login' ||
+    pathname === '/dealer/register';
+
+  if (!isPortalRoute) {
+    return null;
+  }
 
   return (
     <Sonner
