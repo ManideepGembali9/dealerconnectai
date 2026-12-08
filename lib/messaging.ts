@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { publishRealtimeBroadcast } from './realtime-client';
 import type { Message, Dealer } from './types';
 
 const CUSTOMER_ID_KEY = 'dc-customer-id';
@@ -82,6 +83,7 @@ export async function sendMessage(
     .single();
 
   if (error) throw error;
+  publishRealtimeBroadcast('enquiries');
   return data as Message;
 }
 

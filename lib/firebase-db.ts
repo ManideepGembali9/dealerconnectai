@@ -1,5 +1,6 @@
 import { apiSync } from './api-sync';
 import { getFirebaseDb } from './firebase';
+import { publishRealtimeBroadcast } from './realtime-client';
 import {
   collection,
   doc,
@@ -69,14 +70,15 @@ export function broadcastSync(
   try {
     window.dispatchEvent(
       new CustomEvent('dc-sync-event', {
-        detail: { type, payload, timestamp: Date.now() },
+        detail: { type, topic: type, payload, timestamp: Date.now() },
       })
     );
     window.dispatchEvent(new CustomEvent(`dc-${type}-updated`, { detail: payload }));
     localStorage.setItem(
       'dc_sync_signal',
-      JSON.stringify({ type, timestamp: Date.now() })
+      JSON.stringify({ type, topic: type, timestamp: Date.now() })
     );
+    publishRealtimeBroadcast(type);
   } catch { }
 }
 

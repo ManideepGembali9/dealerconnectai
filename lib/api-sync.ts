@@ -17,7 +17,8 @@ import type {
   Review,
   ReviewReport,
 } from './types';
-import type { PlatformSupportSettings } from './server-db';
+import type { PlatformSupportSettings, RealtimeTopic } from './server-db';
+import { publishRealtimeBroadcast } from './realtime-client';
 
 export type CustomerStatePayload = {
   wishlist: string[];
@@ -77,11 +78,17 @@ export const apiSync = {
       method,
       body: JSON.stringify(dealer),
     });
+    publishRealtimeBroadcast('dealers');
     return data.dealer;
   },
 
-  deleteDealer: (id: string) =>
-    apiJson<{ deleted: boolean }>(`/api/dealers?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  deleteDealer: async (id: string) => {
+    const res = await apiJson<{ deleted: boolean }>(`/api/dealers?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    publishRealtimeBroadcast('dealers');
+    return res;
+  },
 
   fetchProducts: async (opts?: {
     dealerId?: string;
@@ -113,6 +120,7 @@ export const apiSync = {
       method: isUpdate ? 'PATCH' : 'POST',
       body: JSON.stringify(product),
     });
+    publishRealtimeBroadcast('products');
     return data.product;
   },
 
@@ -128,11 +136,17 @@ export const apiSync = {
       method: 'PATCH',
       body: JSON.stringify({ bulkUpdates }),
     });
+    publishRealtimeBroadcast('products');
     return data.products || [];
   },
 
-  deleteProduct: (id: string) =>
-    apiJson<{ deleted: boolean }>(`/api/products?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  deleteProduct: async (id: string) => {
+    const res = await apiJson<{ deleted: boolean }>(`/api/products?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    publishRealtimeBroadcast('products');
+    return res;
+  },
 
   fetchDealerEnquiries: async (opts?: { scope?: 'dealer' | 'admin'; dealerId?: string }): Promise<DealerSupportEnquiry[]> => {
     const params = new URLSearchParams();
@@ -154,6 +168,7 @@ export const apiSync = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('dealer_enquiries');
     return data.dealerEnquiry;
   },
 
@@ -170,6 +185,7 @@ export const apiSync = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('dealer_enquiries');
     return data.dealerEnquiry;
   },
 
@@ -188,6 +204,7 @@ export const apiSync = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('enquiries');
     return data.enquiry;
   },
 
@@ -196,6 +213,7 @@ export const apiSync = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('enquiries');
     return data.enquiry;
   },
 
@@ -226,6 +244,7 @@ export const apiSync = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('reviews');
     return data.review;
   },
 
@@ -241,13 +260,20 @@ export const apiSync = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('reviews');
     return data.review;
   },
 
-  deleteReview: (id: string) =>
-    apiJson<{ deleted?: boolean; hidden?: boolean }>(`/api/reviews?id=${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
+  deleteReview: async (id: string) => {
+    const res = await apiJson<{ deleted?: boolean; hidden?: boolean }>(
+      `/api/reviews?id=${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    );
+    publishRealtimeBroadcast('reviews');
+    return res;
+  },
 
   fetchDealerApplications: async (): Promise<DealerApplication[]> => {
     const data = await apiJson<{ applications: DealerApplication[] }>('/api/dealer-applications');
@@ -259,6 +285,7 @@ export const apiSync = {
       method: 'POST',
       body: JSON.stringify(app),
     });
+    publishRealtimeBroadcast('dealer_applications');
     return data.application;
   },
 
@@ -267,10 +294,16 @@ export const apiSync = {
     action: 'approve' | 'reject' | 'under_review',
     reason?: string
   ): Promise<{ application: DealerApplication; dealer?: Dealer }> => {
-    return apiJson('/api/dealer-applications', {
-      method: 'PATCH',
-      body: JSON.stringify({ id, action, reason }),
-    });
+    const res = await apiJson<{ application: DealerApplication; dealer?: Dealer }>(
+      '/api/dealer-applications',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ id, action, reason }),
+      }
+    );
+    publishRealtimeBroadcast('dealer_applications');
+    publishRealtimeBroadcast('dealers');
+    return res;
   },
 
   fetchNotifications: async (scope?: 'customer' | 'dealer' | 'admin'): Promise<Notification[]> => {
@@ -300,10 +333,22 @@ export const apiSync = {
       error?: string;
     };
   }> => {
-    return apiJson('/api/notifications', {
+    const res = await apiJson<{
+      pushNotification: PushNotification;
+      delivery?: {
+        configured: boolean;
+        totalTargets: number;
+        sentCount: number;
+        failedCount: number;
+        removedCount: number;
+        error?: string;
+      };
+    }>('/api/notifications', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('notifications');
+    return res;
   },
 
   sendPushNotification: async (payload: {
@@ -316,23 +361,33 @@ export const apiSync = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    publishRealtimeBroadcast('notifications');
     return data.pushNotification;
   },
 
-  markNotificationRead: (id: string, scope?: 'customer' | 'dealer' | 'admin') =>
-    apiJson('/api/notifications', {
+  markNotificationRead: async (id: string, scope?: 'customer' | 'dealer' | 'admin') => {
+    const res = await apiJson('/api/notifications', {
       method: 'PATCH',
       body: JSON.stringify({ id, scope }),
-    }),
+    });
+    publishRealtimeBroadcast('notifications');
+    return res;
+  },
 
-  markAllNotificationsRead: (scope?: 'customer' | 'dealer' | 'admin') =>
-    apiJson('/api/notifications', {
+  markAllNotificationsRead: async (scope?: 'customer' | 'dealer' | 'admin') => {
+    const res = await apiJson('/api/notifications', {
       method: 'PATCH',
       body: JSON.stringify({ markAll: true, scope }),
-    }),
+    });
+    publishRealtimeBroadcast('notifications');
+    return res;
+  },
 
-  deleteNotification: (id: string) =>
-    apiJson(`/api/notifications?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  deleteNotification: async (id: string) => {
+    const res = await apiJson(`/api/notifications?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    publishRealtimeBroadcast('notifications');
+    return res;
+  },
 
   fetchMetadata: () =>
     apiJson<{
@@ -342,19 +397,31 @@ export const apiSync = {
       appSettings: AppSettings;
     }>('/api/metadata'),
 
-  saveMetadata: (
+  saveMetadata: async (
     kind: 'category' | 'brand' | 'platform_settings' | 'app_settings',
     item: unknown
-  ) =>
-    apiJson('/api/metadata', {
+  ) => {
+    const res = await apiJson('/api/metadata', {
       method: 'POST',
       body: JSON.stringify({ kind, item }),
-    }),
+    });
+    const topicMap: Record<typeof kind, RealtimeTopic> = {
+      category: 'categories',
+      brand: 'brands',
+      platform_settings: 'settings',
+      app_settings: 'settings',
+    };
+    publishRealtimeBroadcast(topicMap[kind]);
+    return res;
+  },
 
-  deleteMetadata: (kind: 'category' | 'brand', id: string) =>
-    apiJson(`/api/metadata?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`, {
+  deleteMetadata: async (kind: 'category' | 'brand', id: string) => {
+    const res = await apiJson(`/api/metadata?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
-    }),
+    });
+    publishRealtimeBroadcast(kind === 'category' ? 'categories' : 'brands');
+    return res;
+  },
 
   fetchCurrentCustomer: () =>
     apiJson<{ customer: CustomerProfile | null }>('/api/customers'),
@@ -415,12 +482,15 @@ export const apiSync = {
 
   fetchCustomerState: () => apiJson<{ state: CustomerStatePayload }>('/api/customer-state'),
 
-  mutateCustomerState: (payload: Record<string, unknown>) =>
-    apiJson<{ state: CustomerStatePayload }>('/api/customer-state', {
+  mutateCustomerState: async (payload: Record<string, unknown>) => {
+    const res = await apiJson<{ state: CustomerStatePayload }>('/api/customer-state', {
       method: 'POST',
       keepalive: true,
       body: JSON.stringify(payload),
-    }),
+    });
+    publishRealtimeBroadcast('customer_state');
+    return res;
+  },
 };
 
 export type { DealerApplicationStatus };

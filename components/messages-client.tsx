@@ -8,6 +8,7 @@ import { fetchApprovedDealers,fetchDealerById } from '@/lib/data';
 import { timeAgo } from '@/lib/format';
 import { fetchConversations,fetchMessages,markMessagesRead,sendMessage } from '@/lib/messaging';
 import { useApp } from '@/lib/providers';
+import { useRealtimeSync } from '@/lib/realtime-client';
 import { supabase, type Dealer, type Message } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import {
@@ -71,19 +72,20 @@ export function MessagesClient() {
     }
   }, [messages, activeDealer]);
 
-  useEffect(() => {
-    if (!activeDealer) return;
-    const interval = setInterval(async () => {
+  useRealtimeSync(
+    ['enquiries', 'notifications'],
+    async () => {
+      if (!activeDealer) return;
       try {
         const msgs = await fetchMessages(activeDealer.id);
-        if (msgs.length > messages.length) {
+        if (msgs.length !== messages.length) {
           setMessages(msgs);
           await markMessagesRead(activeDealer.id);
         }
       } catch {}
-    }, 5000);
-    return () => clearInterval(interval);
-  }, [activeDealer, messages.length]);
+    },
+    { enabled: Boolean(activeDealer) }
+  );
 
   const handleSelectDealer = async (dealer: Dealer) => {
     setActiveDealer(dealer);

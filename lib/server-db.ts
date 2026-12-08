@@ -119,16 +119,15 @@ export type ServerDbState = {
   updatedAt: number;
 };
 
-type RealtimeListener = (event: RealtimeEvent) => void;
-
 const DATA_DIR = path.join(process.cwd(), '.dc-data');
 const DB_FILE = path.join(DATA_DIR, 'runtime-db.json');
 
 const globalStore = globalThis as unknown as {
   __dcServerDbState?: ServerDbState;
   __dcServerDbMtime?: number;
-  __dcRealtimeSubscribers?: Set<RealtimeListener>;
+  __dcRecentRealtimeEvents?: RealtimeEvent[];
 };
+const MAX_RECENT_REALTIME_EVENTS = 100;
 
 const INITIAL_PLATFORM_SETTINGS: PlatformSupportSettings = {
   supportPhone: '+91 98480 12345',
@@ -536,28 +535,27 @@ export function getServerDb(): ServerDbState {
   return globalStore.__dcServerDbState;
 }
 
-export function subscribeRealtimeEvents(listener: RealtimeListener): () => void {
-  if (!globalStore.__dcRealtimeSubscribers) {
-    globalStore.__dcRealtimeSubscribers = new Set();
-  }
-  globalStore.__dcRealtimeSubscribers.add(listener);
-  return () => {
-    globalStore.__dcRealtimeSubscribers?.delete(listener);
-  };
-}
-
 export function emitRealtimeEvent(event: Omit<RealtimeEvent, 'id' | 'timestamp'>): void {
   const fullEvent: RealtimeEvent = {
     ...event,
     id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     timestamp: new Date().toISOString(),
   };
-  globalStore.__dcRealtimeSubscribers?.forEach((listener) => {
-    try {
-      listener(fullEvent);
-    } catch {
-      // ignore disconnected listener
-    }
+  if (!globalStore.__dcRecentRealtimeEvents) {
+    globalStore.__dcRecentRealtimeEvents = [];
+  }
+  globalStore.__dcRecentRealtimeEvents = [
+    fullEvent,
+    ...globalStore.__dcRecentRealtimeEvents,
+  ].slice(0, MAX_RECENT_REALTIME_EVENTS);
+}
+
+export function getRecentRealtimeEvents(sinceMs = 0): RealtimeEvent[] {
+  const list = globalStore.__dcRecentRealtimeEvents || [];
+  if (!sinceMs || sinceMs <= 0) return list.slice(0, 25);
+  return list.filter((evt) => {
+    const t = Date.parse(evt.timestamp);
+    return Number.isFinite(t) && t > sinceMs;
   });
 }
 
