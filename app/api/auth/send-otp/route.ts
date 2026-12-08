@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dispatchOtpCode, inspectResendEnvStatus } from '@/lib/mail-otp';
+import { inspectGmailEnvStatus, sendPasswordResetOtpEmail } from '@/lib/mailer';
 import {
   checkDbOtpRateLimit,
   createOtpSessionToken,
@@ -37,7 +37,7 @@ function getClientIp(request: Request): string {
 /**
  * POST /api/auth/send-otp
  * Generates a CSPRNG 6-digit Forgot Password OTP for Customer or Dealer accounts,
- * dispatches it via the Resend SDK, and persists only its cryptographic hash in Postgres.
+ * dispatches it via Nodemailer Gmail SMTP, and persists only its cryptographic hash in Postgres.
  */
 export async function POST(request: Request) {
   try {
@@ -87,24 +87,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const resendStatus = inspectResendEnvStatus();
-    if (!resendStatus.configured) {
+    const gmailStatus = inspectGmailEnvStatus();
+    if (!gmailStatus.configured) {
       const problemVars = Array.from(
-        new Set([...resendStatus.missingRequired, ...resendStatus.invalidEnvVars])
+        new Set([...gmailStatus.missingRequired, ...gmailStatus.invalidEnvVars])
       );
-      console.error('[AUTH-OTP] /api/auth/send-otp aborted: incomplete Resend configuration:', {
-        configured: resendStatus.configured,
-        apiKeyConfigured: resendStatus.apiKeyConfigured,
-        fromMasked: resendStatus.fromMasked,
-        envVarsUsed: resendStatus.envVarsUsed,
-        missingRequired: resendStatus.missingRequired,
-        invalidEnvVars: resendStatus.invalidEnvVars,
-        warnings: resendStatus.warnings,
+      console.error('[AUTH-OTP] /api/auth/send-otp aborted: incomplete Gmail SMTP configuration:', {
+        configured: gmailStatus.configured,
+        host: gmailStatus.host,
+        port: gmailStatus.port,
+        secure: gmailStatus.secure,
+        userMasked: gmailStatus.userMasked,
+        fromMasked: gmailStatus.fromMasked,
+        missingRequired: gmailStatus.missingRequired,
+        invalidEnvVars: gmailStatus.invalidEnvVars,
+        warnings: gmailStatus.warnings,
       });
       return NextResponse.json(
         {
           error: `Email OTP service is not configured. Missing or invalid server environment variables: ${problemVars.join(', ')}.`,
-          code: 'RESEND_NOT_CONFIGURED',
+          code: 'GMAIL_NOT_CONFIGURED',
         },
         { status: 503, headers: NO_STORE_HEADERS }
       );
@@ -207,10 +209,9 @@ export async function POST(request: Request) {
     }
 
     const otp = generateNumericOtp();
-    const dispatchResult = await dispatchOtpCode({
-      identifier: cleanEmail,
+    const dispatchResult = await sendPasswordResetOtpEmail({
+      email: cleanEmail,
       otp,
-      purpose: 'recovery',
       portal,
     });
 
@@ -219,7 +220,7 @@ export async function POST(request: Request) {
         {
           error:
             dispatchResult.error ||
-            'Unable to send OTP verification email via Resend. Please check server Resend configuration.',
+            'Unable to send OTP verification email via Gmail SMTP. Please verify server Gmail configuration.',
           code: dispatchResult.code || 'OTP_DELIVERY_FAILED',
         },
         { status: dispatchResult.status || 502, headers: NO_STORE_HEADERS }

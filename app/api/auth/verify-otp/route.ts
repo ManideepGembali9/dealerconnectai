@@ -99,9 +99,12 @@ export async function POST(request: Request) {
     });
 
     if (!result.valid || !result.resetToken || !result.resetId) {
+      const tooManyAttempts = Boolean(
+        result.exhausted && result.error?.toLowerCase().includes('too many')
+      );
       const errRes = NextResponse.json(
         { error: result.error || 'Invalid OTP code.', exhausted: Boolean(result.exhausted) },
-        { status: 400, headers: NO_STORE_HEADERS }
+        { status: tooManyAttempts ? 429 : 400, headers: NO_STORE_HEADERS }
       );
       if (result.exhausted) {
         errRes.cookies.set('dc_otp_session', '', { path: '/', maxAge: 0 });
