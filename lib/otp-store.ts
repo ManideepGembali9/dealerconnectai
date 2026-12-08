@@ -96,9 +96,7 @@ const globalOtpSecretHolder = globalThis as typeof globalThis & {
 function getHmacSecret(): string {
   const configured =
     process.env.AUTH_SECRET ||
-    process.env.OTP_SECRET ||
-    process.env.GMAIL_APP_PASSWORD ||
-    process.env.SMTP_PASS;
+    process.env.OTP_SECRET;
   if (configured && configured.trim()) {
     return configured.trim();
   }

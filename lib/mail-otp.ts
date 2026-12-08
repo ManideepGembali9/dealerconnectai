@@ -80,7 +80,7 @@ function parseFromHeader(
   if (!cleaned || isPlaceholderValue(cleaned)) {
     return {
       name: 'DealerConnect AI',
-      address: fallbackEmail || 'dealerconnectaii@gmail.com',
+      address: fallbackEmail,
       usedFallback: Boolean(cleaned),
     };
   }
@@ -98,7 +98,7 @@ function parseFromHeader(
     }
     return {
       name: rawName || 'DealerConnect AI',
-      address: fallbackEmail || 'dealerconnectaii@gmail.com',
+      address: fallbackEmail,
       usedFallback: true,
     };
   }
@@ -114,7 +114,7 @@ function parseFromHeader(
   // Treated as display-name-only value safely paired with authenticated sender email
   return {
     name: cleaned,
-    address: fallbackEmail || 'dealerconnectaii@gmail.com',
+    address: fallbackEmail,
     usedFallback: false,
   };
 }
@@ -169,14 +169,22 @@ function sanitizeSmtpText(
  * Returns only variable names (missing/invalid) — NEVER values or secrets.
  */
 export function inspectSmtpEnvStatus(): SmtpEnvStatus {
-  const rawUser = readCleanEnv(process.env.GMAIL_USER) || readCleanEnv(process.env.SMTP_USER);
+  if (typeof window !== 'undefined') {
+    return {
+      configured: false,
+      missingRequired: ['SERVER_ONLY'],
+      missingOptional: [],
+      invalidEnvVars: [],
+    };
+  }
+  const rawUser = readCleanEnv(process.env.GMAIL_USER);
   const { raw: rawPass, stripped: normalizedPass } = readNormalizedAppPassword(
-    readCleanEnv(process.env.GMAIL_APP_PASSWORD) || readCleanEnv(process.env.SMTP_PASS)
+    process.env.GMAIL_APP_PASSWORD
   );
   const rawHost = readCleanEnv(process.env.SMTP_HOST);
   const rawPort = readCleanEnv(process.env.SMTP_PORT);
   const rawSecure = readCleanEnv(process.env.SMTP_SECURE);
-  const rawFrom = readCleanEnv(process.env.EMAIL_FROM) || readCleanEnv(process.env.SMTP_FROM);
+  const rawFrom = readCleanEnv(process.env.EMAIL_FROM);
 
   const missingRequired: string[] = [];
   const missingOptional: string[] = [];
@@ -245,26 +253,21 @@ type ResolvedSmtpConfig = {
 };
 
 function getSmtpConfig(): ResolvedSmtpConfig {
-  const user = (
-    readCleanEnv(process.env.GMAIL_USER) || readCleanEnv(process.env.SMTP_USER)
-  ).toLowerCase();
+  if (typeof window !== 'undefined') {
+    throw new Error('Nodemailer SMTP configuration is strictly server-only.');
+  }
+
+  const user = readCleanEnv(process.env.GMAIL_USER).toLowerCase();
   const { raw: passRaw, stripped: pass } = readNormalizedAppPassword(
-    readCleanEnv(process.env.GMAIL_APP_PASSWORD) || readCleanEnv(process.env.SMTP_PASS)
+    process.env.GMAIL_APP_PASSWORD
   );
 
   const hostEnv = readCleanEnv(process.env.SMTP_HOST);
   let normalizedConfigReason: string | null = null;
-  let host = 'smtp.gmail.com';
-  if (hostEnv && !isPlaceholderValue(hostEnv)) {
-    if (isGmailHost(hostEnv)) {
-      host = 'smtp.gmail.com';
-    } else if (user && !/@(?:gmail|googlemail)\.com$/i.test(user)) {
-      host = hostEnv;
-    } else {
-      host = 'smtp.gmail.com';
-      normalizedConfigReason =
-        'Non-Gmail SMTP_HOST provided with GMAIL_USER; normalized host to smtp.gmail.com.';
-    }
+  const host = 'smtp.gmail.com';
+  if (hostEnv && !isPlaceholderValue(hostEnv) && !isGmailHost(hostEnv)) {
+    normalizedConfigReason =
+      'SMTP_HOST is restricted to Gmail SMTP; normalized host to smtp.gmail.com.';
   }
 
   const portStr = readCleanEnv(process.env.SMTP_PORT);
@@ -284,45 +287,31 @@ function getSmtpConfig(): ResolvedSmtpConfig {
 
   let secure = explicitSecure !== null ? explicitSecure : port === 465;
 
-  // Enforce canonical TLS rules:
+  // Enforce canonical Gmail TLS rules:
   // - Port 465 -> direct SSL/TLS (`secure: true`)
   // - Port 587 -> STARTTLS (`secure: false`, `requireTLS: true`)
-  if (isGmailHost(host)) {
-    if (port === 465 && !secure) {
-      secure = true;
+  if (port === 465 && !secure) {
+    secure = true;
+    normalizedConfigReason =
+      'Port 465 requires SSL/TLS; normalized secure=true.';
+  } else if (port === 587) {
+    if (secure) {
       normalizedConfigReason =
-        'Port 465 requires SSL/TLS; normalized secure=true.';
-    } else if (port === 587) {
-      if (secure) {
-        normalizedConfigReason =
-          'Port 587 uses STARTTLS rather than direct SSL/TLS; normalized secure=false with requireTLS=true.';
-      }
-      secure = false;
-    } else if (port !== 465 && port !== 587) {
-      port = 465;
-      secure = true;
-      normalizedConfigReason =
-        'Non-standard Gmail SMTP port provided; normalized to port 465 (secure=true).';
+        'Port 587 uses STARTTLS rather than direct SSL/TLS; normalized secure=false with requireTLS=true.';
     }
-  } else {
-    if (port === 465 && !secure) {
-      secure = true;
-      normalizedConfigReason = 'Port 465 requires SSL/TLS; normalized secure=true.';
-    } else if (port === 587 && secure) {
-      secure = false;
-      normalizedConfigReason =
-        'Port 587 uses STARTTLS rather than direct TLS; normalized secure=false.';
-    }
+    secure = false;
+  } else if (port !== 465 && port !== 587) {
+    port = 465;
+    secure = true;
+    normalizedConfigReason =
+      'Non-standard Gmail SMTP port provided; normalized to port 465 (secure=true).';
   }
 
   const requireTLS = !secure && port === 587;
   const tlsMode: ResolvedSmtpConfig['tlsMode'] =
-    port === 465 ? 'SSL/TLS (465)' : port === 587 ? 'STARTTLS (587)' : 'CUSTOM';
+    port === 465 ? 'SSL/TLS (465)' : 'STARTTLS (587)';
 
-  const from = parseFromHeader(
-    readCleanEnv(process.env.EMAIL_FROM) || readCleanEnv(process.env.SMTP_FROM),
-    user
-  );
+  const from = parseFromHeader(readCleanEnv(process.env.EMAIL_FROM), user);
 
   return {
     user,
@@ -369,11 +358,14 @@ function buildSmtpFailureHint(
   isGmail: boolean,
   looksLikeGmailAppPassword: boolean
 ): string {
-  if (code === 'EAUTH' || responseCode === 535 || responseCode === 534) {
+  if (responseCode === 534) {
+    return 'Gmail returned 534-5.7.9 (Application-specific password required). Make sure 2-Step Verification is enabled on the exact GMAIL_USER Google account and generate an App Password while signed into that exact account (not another Google profile).';
+  }
+  if (code === 'EAUTH' || responseCode === 535) {
     if (isGmail && !looksLikeGmailAppPassword) {
       return 'GMAIL_APP_PASSWORD does not match Google 16-letter App Password format ([a-z]{16}); generate an App Password in Google Account Security (with 2-Step Verification enabled) rather than using a regular password or code with numbers.';
     }
-    return 'Gmail/SMTP rejected login credentials (535/534). Verify GMAIL_USER and generate a fresh 16-letter Google App Password, update GMAIL_APP_PASSWORD in your environment, and redeploy.';
+    return 'Gmail rejected login credentials (535). Verify GMAIL_USER matches the exact Google account that generated the 16-letter App Password in GMAIL_APP_PASSWORD, update Vercel & .env.local, and redeploy.';
   }
   if (code === 'ESOCKET' || code === 'ETLS' || code === 'EPROTO') {
     return 'TLS/Socket handshake failed. Verify SMTP_HOST=smtp.gmail.com with either SMTP_PORT=465 + SMTP_SECURE=true or SMTP_PORT=587 + SMTP_SECURE=false (STARTTLS).';
@@ -449,9 +441,14 @@ function classifySmtpError(
   let publicError =
     'Unable to send verification email. Please verify SMTP settings or try again later.';
   if (
+    responseCode === 534 ||
+    /534|Application-specific password required|InvalidSecondFactor/i.test(combinedDiagnosis)
+  ) {
+    publicError =
+      'Gmail SMTP authentication failed (534): Application-specific password required. Verify 2-Step Verification is ON for the exact GMAIL_USER account and generate its App Password while signed into that exact account.';
+  } else if (
     code === 'EAUTH' ||
     responseCode === 535 ||
-    responseCode === 534 ||
     /535|Username and Password not accepted|Invalid login|BadCredentials|EAUTH/i.test(
       combinedDiagnosis
     )
