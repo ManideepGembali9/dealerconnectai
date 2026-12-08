@@ -1,6 +1,5 @@
 'use client';
 
-import { CustomerGoogleAuthButton } from '@/components/customer-google-auth';
 import { DealerRegistrationForm } from '@/components/dealer-registration-form';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -42,21 +41,6 @@ type DealerLoginProps = {
   initialTab?: 'signin' | 'register';
 };
 
-const DEALER_OAUTH_ERRORS: Record<string, string> = {
-  google_cancelled: 'Google sign-in was cancelled. Please try again.',
-  google_state_invalid: 'Google login verification expired. Please try again.',
-  google_not_configured: 'Google OAuth is not configured for this environment.',
-  supabase_not_configured: 'Supabase authentication is not configured.',
-  google_profile_incomplete: 'Your Google account did not provide an email address.',
-  google_token_exchange_failed: 'Google authentication could not be verified. Please try again.',
-  google_callback_failed: 'Google sign-in failed. Please try again.',
-  not_dealer_account: 'This Google account belongs to another portal and cannot sign in as a Dealer.',
-  dealer_pending: 'Your dealership application is currently pending Admin approval.',
-  dealer_rejected: 'Your dealership application was not approved.',
-  dealer_suspended: 'Your dealership account is currently inactive or suspended.',
-  dealer_not_found: 'No registered dealership found for this Google account. Register your dealership below first.',
-};
-
 export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: DealerLoginProps) {
   const { signIn } = useAuth();
 
@@ -70,7 +54,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
   // Registration Modal State (Opened via in-page button)
   const [regModalOpen, setRegModalOpen] = useState(initialTab === 'register');
 
-  // Email OTP Password Recovery State (Nodemailer Gmail SMTP)
+  // Email OTP Password Recovery State (Nodemailer SMTP)
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotStep, setForgotStep] = useState<'request' | 'otp' | 'new-password' | 'success'>('request');
   const [forgotIdentifier, setForgotIdentifier] = useState('');
@@ -94,19 +78,6 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     }
     return () => clearTimeout(timer);
   }, [resendCountdown, forgotStep, forgotOpen]);
-
-  // Surface any OAuth error messages passed back from /auth/callback
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const errCode = params.get('error');
-    const detail = params.get('error_description');
-    if (detail && errCode && errCode in DEALER_OAUTH_ERRORS) {
-      setError(detail);
-    } else if (errCode && DEALER_OAUTH_ERRORS[errCode]) {
-      setError(DEALER_OAUTH_ERRORS[errCode]);
-    }
-  }, []);
 
   // Handle Dealer Sign In with approval status checks
   const handleSignIn = async (e: React.FormEvent) => {
@@ -179,6 +150,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     setForgotStep('request');
     setForgotError(null);
     setOtpCode('');
+    setResetToken('');
     setNewPassword('');
     setConfirmPassword('');
     setOtpStatusMessage('');
@@ -235,6 +207,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
       }
 
       setResetToken(res.resetToken);
+      setOtpStatusMessage(res.message);
       setForgotStep('new-password');
       toast.success('Email OTP verified! Set your new dealer password.');
     } catch (err: unknown) {
@@ -265,6 +238,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
         email: cleanId,
         resetToken,
         newPassword,
+        confirmPassword,
         portal: 'dealer',
       });
       if (!res.ok) {
@@ -273,8 +247,11 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
 
       setEmail(cleanId);
       setPassword('');
+      setError(null);
+      setResetToken('');
+      setOtpStatusMessage(res.message);
       setForgotStep('success');
-      toast.success('Dealer password updated! Sign in with your new password.');
+      toast.success(res.message);
     } catch (err: unknown) {
       setForgotError(err instanceof Error ? err.message : 'Failed to update password.');
     } finally {
@@ -383,22 +360,6 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
             </Button>
           </form>
 
-          <div className="relative py-1">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-[11px] uppercase">
-              <span className="bg-card px-2.5 text-muted-foreground font-semibold">OR</span>
-            </div>
-          </div>
-
-          <CustomerGoogleAuthButton
-            portal="dealer"
-            redirectTo="/dealer"
-            disabled={submitting}
-            onError={setError}
-          />
-
           {/* DEALERSHIP REGISTRATION MODAL TRIGGER */}
           <div className="border-t border-border/60 pt-3 text-center space-y-1.5">
             <p className="text-[11px] text-muted-foreground">
@@ -445,7 +406,13 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
         <DialogContent className="sm:max-w-md rounded-3xl p-5 sm:p-6 border-border shadow-2xl">
           {/* STEP 1: REQUEST EMAIL OTP */}
           {forgotStep === 'request' && (
-            <div className="space-y-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendOtp();
+              }}
+              className="space-y-4"
+            >
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-black text-foreground">
                   <KeyRound className="h-5 w-5 text-foreground" /> Reset Dealer Password
@@ -474,6 +441,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                       placeholder="shop@email.com"
                       className="h-11 sm:h-12 pl-10 text-sm rounded-xl"
                       autoFocus
+                      required
                     />
                   </div>
                 </div>
@@ -484,8 +452,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   Cancel
                 </Button>
                 <Button
-                  type="button"
-                  onClick={() => handleSendOtp()}
+                  type="submit"
                   disabled={otpSending}
                   className="bg-black hover:bg-neutral-800 text-white dark:bg-white dark:text-black dark:hover:bg-neutral-200 font-bold rounded-xl text-xs sm:text-sm h-11 px-5 gap-1.5"
                 >
@@ -500,7 +467,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   )}
                 </Button>
               </DialogFooter>
-            </div>
+            </form>
           )}
 
           {/* STEP 2: ENTER & VERIFY 6-DIGIT EMAIL OTP */}
@@ -547,6 +514,9 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   type="button"
                   onClick={() => {
                     setForgotError(null);
+                    setOtpCode('');
+                    setResetToken('');
+                    setOtpStatusMessage('');
                     setForgotStep('request');
                   }}
                   className="text-muted-foreground hover:text-foreground text-[11px] font-medium"
@@ -600,7 +570,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   <Lock className="h-5 w-5 text-foreground" /> Create New Password
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  Verification approved! Please enter a new password for your showroom account.
+                  {otpStatusMessage || 'Verification approved! Please enter a new password for your showroom account.'}
                 </DialogDescription>
               </DialogHeader>
 

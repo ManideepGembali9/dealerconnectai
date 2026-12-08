@@ -5,10 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   OAUTH_NEXT_COOKIE,
-  OAUTH_PORTAL_COOKIE,
   sanitizeCustomerRedirect,
-  sanitizeDealerRedirect,
-  type OAuthPortal,
 } from '@/lib/google-oauth';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
@@ -72,7 +69,6 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 type CustomerGoogleAuthButtonProps = {
-  portal?: OAuthPortal;
   redirectTo?: string;
   compact?: boolean;
   disabled?: boolean;
@@ -81,7 +77,6 @@ type CustomerGoogleAuthButtonProps = {
 };
 
 export function CustomerGoogleAuthButton({
-  portal = 'customer',
   redirectTo,
   compact = false,
   disabled = false,
@@ -91,11 +86,8 @@ export function CustomerGoogleAuthButton({
   const [startingOAuth, setStartingOAuth] = useState(false);
 
   const safeRedirect = useMemo(
-    () =>
-      portal === 'dealer'
-        ? sanitizeDealerRedirect(redirectTo, '/dealer')
-        : sanitizeCustomerRedirect(redirectTo, '/'),
-    [portal, redirectTo]
+    () => sanitizeCustomerRedirect(redirectTo, '/'),
+    [redirectTo]
   );
 
   const handleContinueWithGoogle = async () => {
@@ -116,14 +108,11 @@ export function CustomerGoogleAuthButton({
       const appOrigin = resolveClientOAuthOrigin();
       const callbackUrl = `${appOrigin}/auth/callback`;
 
-      // Persist intended portal and in-app destination cleanly for /auth/callback
+      // Persist intended in-app destination cleanly for /auth/callback
       const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
       const secureAttr = isHttps ? '; Secure' : '';
       document.cookie = `${OAUTH_NEXT_COOKIE}=${encodeURIComponent(
         safeRedirect
-      )}; Path=/; Max-Age=600; SameSite=Lax${secureAttr}`;
-      document.cookie = `${OAUTH_PORTAL_COOKIE}=${encodeURIComponent(
-        portal
       )}; Path=/; Max-Age=600; SameSite=Lax${secureAttr}`;
 
       const { data, error } = await supabase.auth.signInWithOAuth({

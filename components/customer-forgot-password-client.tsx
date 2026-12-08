@@ -130,6 +130,7 @@ export function CustomerForgotPasswordClient() {
         email: identifier,
         resetToken,
         newPassword,
+        confirmPassword,
         portal: 'customer',
       });
       if (!res.ok) {
@@ -257,6 +258,10 @@ export function CustomerForgotPasswordClient() {
                   onClick={() => {
                     setError(null);
                     setInfoMessage(null);
+                    setOtpCode('');
+                    setResetToken('');
+                    setNewPassword('');
+                    setConfirmPassword('');
                     setStep('send-otp');
                   }}
                   className="font-semibold text-muted-foreground hover:text-foreground"

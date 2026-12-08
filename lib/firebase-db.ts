@@ -1569,11 +1569,6 @@ export function createFirebaseQueryBuilder(tableName: string) {
 
 export const firebaseDb: any = {
   from: (table: string) => createFirebaseQueryBuilder(table),
-  auth: {
-    resetPasswordForEmail: async (_email: string) => {
-      return { error: null };
-    },
-  },
   storage: {
     from: (_bucket: string) => ({
       upload: async (fileName: string, file: File | Blob) => {

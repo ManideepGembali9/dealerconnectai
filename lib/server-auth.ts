@@ -108,6 +108,24 @@ export function unauthorizedResponse(message = 'Authentication required', status
   return NextResponse.json({ error: message }, { status });
 }
 
+export function getAllowedAdminEmails(): string[] {
+  const candidates = [
+    process.env.ADMIN_GMAIL,
+    process.env.NEXT_PUBLIC_ADMIN_EMAIL,
+  ]
+    .map((v) => (typeof v === 'string' ? v.trim().replace(/^["']|["']$/g, '') : ''))
+    .filter(Boolean);
+
+  return Array.from(
+    new Set(
+      candidates
+        .flatMap((v) => v.split(','))
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+    )
+  );
+}
+
 export function canClientReceiveRealtimeEvent(
   event: RealtimeEvent,
   auth: PortalAuthContext

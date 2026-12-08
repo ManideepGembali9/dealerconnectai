@@ -1,166 +1,155 @@
 import crypto from 'crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
-// Server-side HMAC/SHA-256 Hashed OTP & Single-Use Reset Token Store
-// - Stores ONLY hashed OTPs (never plaintext OTPs in memory, disk, logs, or cookies)
-// - Enforces configurable expiry (default 5 min), resend cooldown (default 60s), max attempts (default 5), and single-use consumption
-// - Invalidates previous OTPs immediately whenever a new OTP is generated
+// Persistent Database-Backed Hashed OTP & Single-Use Reset Token Store
+// - Stores ONLY HMAC-SHA256 OTP hashes and reset-token hashes in Supabase (`password_reset_otps`)
+// - Binds every challenge to normalized email, user_id, and verified portal_role
+// - Invalidates prior OTPs/tokens immediately when a new OTP is issued
+// - Works reliably across stateless Vercel serverless instances
 
 export type OtpPurpose = 'recovery';
 export type RecoveryPortal = 'customer' | 'dealer';
 export type OtpChannel = 'email';
 
-export type OtpRecord = {
+export type IssuedOtpRecord = {
   otpId: string;
-  nonce: string;
-  otpHash: string;
+  email: string;
+  userId: string;
+  authUserId: string | null;
   purpose: OtpPurpose;
   portal: RecoveryPortal;
   expiresAt: number;
-  channel: OtpChannel;
   createdAt: number;
-  attempts: number;
   maxAttempts: number;
 };
 
-type ResetTokenRecord = {
-  resetId: string;
-  tokenHash: string;
+type DbOtpRow = {
+  id: string;
+  email: string;
+  user_id: string;
+  auth_user_id: string | null;
+  portal_role: RecoveryPortal;
   purpose: OtpPurpose;
-  portal: RecoveryPortal;
-  expiresAt: number;
+  otp_hash: string;
+  nonce: string;
+  expires_at: string;
+  attempts: number;
+  max_attempts: number;
+  used_at: string | null;
+  revoked_at: string | null;
+  reset_token_hash: string | null;
+  reset_token_expires_at: string | null;
+  reset_used_at: string | null;
+  created_at: string;
 };
 
-type RateLimitEntry = {
-  timestamps: number[];
-  lastSentAt: number;
-};
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __dc_otp_store__: Map<string, OtpRecord> | undefined;
-  // eslint-disable-next-line no-var
-  var __dc_otp_rl__: Map<string, RateLimitEntry> | undefined;
-  // eslint-disable-next-line no-var
-  var __dc_otp_attempts__: Map<string, number> | undefined;
-  // eslint-disable-next-line no-var
-  var __dc_otp_revoked__: Set<string> | undefined;
-  // eslint-disable-next-line no-var
-  var __dc_otp_active_id__: Map<string, string> | undefined;
-  // eslint-disable-next-line no-var
-  var __dc_reset_store__: Map<string, ResetTokenRecord> | undefined;
-  // eslint-disable-next-line no-var
-  var __dc_reset_consumed__: Set<string> | undefined;
-}
-
-if (!global.__dc_otp_store__) global.__dc_otp_store__ = new Map<string, OtpRecord>();
-if (!global.__dc_otp_rl__) global.__dc_otp_rl__ = new Map<string, RateLimitEntry>();
-if (!global.__dc_otp_attempts__) global.__dc_otp_attempts__ = new Map<string, number>();
-if (!global.__dc_otp_revoked__) global.__dc_otp_revoked__ = new Set<string>();
-if (!global.__dc_otp_active_id__) global.__dc_otp_active_id__ = new Map<string, string>();
-if (!global.__dc_reset_store__) global.__dc_reset_store__ = new Map<string, ResetTokenRecord>();
-if (!global.__dc_reset_consumed__) global.__dc_reset_consumed__ = new Set<string>();
-
-export const otpStore = global.__dc_otp_store__;
-const rateLimitStore = global.__dc_otp_rl__;
-const attemptStore = global.__dc_otp_attempts__;
-const revokedOtpIds = global.__dc_otp_revoked__;
-const activeOtpIdByKey = global.__dc_otp_active_id__;
-const resetTokenStore = global.__dc_reset_store__;
-const consumedResetIds = global.__dc_reset_consumed__;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function getOtpExpiryMinutes(): number {
   const parsed = Number.parseInt(process.env.OTP_EXPIRY_MINUTES || '5', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 30) : 5;
 }
 
 export function getOtpResendCooldownSeconds(): number {
   const parsed = Number.parseInt(process.env.OTP_RESEND_COOLDOWN_SECONDS || '60', 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 60;
+  return Number.isFinite(parsed) && parsed >= 15 ? Math.min(parsed, 300) : 60;
 }
 
 export function getOtpMaxAttempts(): number {
   const parsed = Number.parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 10) : 5;
 }
-
-function makeStoreKey(identifier: string, purpose: OtpPurpose, portal: string): string {
-  const cleanId = identifier.trim().toLowerCase();
-  const scope = portal.trim().toLowerCase() || 'customer';
-  return `${purpose}:${scope}:${cleanId}`;
-}
-
-const globalOtpSecretHolder = globalThis as typeof globalThis & {
-  __dc_otp_hmac_secret__?: string;
-};
 
 function getHmacSecret(): string {
   const configured =
-    process.env.AUTH_SECRET ||
-    process.env.OTP_SECRET;
-  if (configured && configured.trim()) {
-    return configured.trim();
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.OTP_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  if (configured) {
+    return configured;
   }
-  if (!globalOtpSecretHolder.__dc_otp_hmac_secret__) {
-    globalOtpSecretHolder.__dc_otp_hmac_secret__ = crypto.randomBytes(32).toString('hex');
-  }
-  return globalOtpSecretHolder.__dc_otp_hmac_secret__;
+
+  throw new Error('Server secret (AUTH_SECRET) is required for OTP hashing.');
 }
 
 function computeOtpHash(
-  identifier: string,
+  email: string,
   purpose: OtpPurpose,
-  portal: string,
+  portal: RecoveryPortal,
   nonce: string,
   otp: string
 ): string {
   return crypto
     .createHmac('sha256', getHmacSecret())
-    .update(`${purpose}:${portal.toLowerCase()}:${identifier.trim().toLowerCase()}:${nonce}:${otp.trim()}`)
+    .update(`otp:${purpose}:${portal}:${email.trim().toLowerCase()}:${nonce}:${otp.trim()}`)
     .digest('hex');
 }
 
-function computeResetHash(
-  identifier: string,
+function computeResetTokenHash(
+  email: string,
   purpose: OtpPurpose,
-  portal: string,
-  token: string
+  portal: RecoveryPortal,
+  resetToken: string
 ): string {
   return crypto
     .createHmac('sha256', getHmacSecret())
-    .update(`reset:${purpose}:${portal.toLowerCase()}:${identifier.trim().toLowerCase()}:${token.trim()}`)
+    .update(`reset:${purpose}:${portal}:${email.trim().toLowerCase()}:${resetToken.trim()}`)
     .digest('hex');
 }
 
-function timingSafeHexEquals(aHex: string, bHex: string): boolean {
+function timingSafeHexEquals(hexA: string, hexB: string): boolean {
+  if (!hexA || !hexB || hexA.length !== hexB.length) return false;
   try {
-    const a = Buffer.from(aHex, 'hex');
-    const b = Buffer.from(bHex, 'hex');
-    return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+    const bufA = Buffer.from(hexA, 'hex');
+    const bufB = Buffer.from(hexB, 'hex');
+    if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
   } catch {
     return false;
   }
 }
 
-function signPayload(payloadObj: Record<string, unknown>): string {
-  const payloadB64 = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', getHmacSecret()).update(payloadB64).digest('base64url');
-  return `${payloadB64}.${sig}`;
+function signPayload(payload: object): string {
+  const json = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getHmacSecret()).update(json).digest('base64url');
+  return `${json}.${sig}`;
 }
 
-function verifySignedPayload<T = Record<string, unknown>>(token: string | undefined): T | null {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+function verifySignedPayload<T>(token: string | undefined): {
+  present: boolean;
+  valid: boolean;
+  payload: T | null;
+} {
+  if (!token || typeof token !== 'string') {
+    return { present: false, valid: false, payload: null };
+  }
+  if (!token.includes('.')) {
+    return { present: true, valid: false, payload: null };
+  }
+
   const [payloadB64, sig] = token.split('.', 2);
-  if (!payloadB64 || !sig) return null;
+  if (!payloadB64 || !sig) {
+    return { present: true, valid: false, payload: null };
+  }
+
   const expected = crypto.createHmac('sha256', getHmacSecret()).update(payloadB64).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return { present: true, valid: false, payload: null };
+  }
+
   try {
-    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    if (typeof parsed.exp === 'number' && Date.now() > parsed.exp) return null;
-    return parsed as T;
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as T & {
+      exp?: number;
+    };
+    if (typeof parsed.exp === 'number' && Date.now() > parsed.exp) {
+      return { present: true, valid: false, payload: null };
+    }
+    return { present: true, valid: true, payload: parsed };
   } catch {
-    return null;
+    return { present: true, valid: false, payload: null };
   }
 }
 
@@ -174,19 +163,92 @@ export function extractCookieValue(cookieHeader: string | null, name: string): s
   return undefined;
 }
 
-export function checkOtpRateLimit(
+export function generateNumericOtp(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+export function createOtpSessionToken(record: IssuedOtpRecord): string {
+  // Signed reference cookie only — never contains plaintext OTP
+  return signPayload({
+    id: record.email,
+    otpId: record.otpId,
+    purpose: record.purpose,
+    portal: record.portal,
+    exp: record.expiresAt,
+  });
+}
+
+export function createResetSessionToken(
+  identifier: string,
+  resetId: string,
+  opts: { ttlMinutes?: number; purpose: OtpPurpose; portal: RecoveryPortal }
+): string {
+  const cleanId = identifier.trim().toLowerCase();
+  const ttlMinutes = opts.ttlMinutes ?? 10;
+  const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
+
+  return signPayload({
+    id: cleanId,
+    resetId,
+    purpose: opts.purpose,
+    portal: opts.portal,
+    exp: expiresAt,
+  });
+}
+
+function parseRecentTimestamps(raw: unknown, now: number, windowMs: number): number[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((v) => Number(v))
+    .filter((t) => Number.isFinite(t) && now - t < windowMs);
+}
+
+async function upsertRateLimitRow(
+  supabaseAdmin: SupabaseClient,
+  rateKey: string,
+  recent: number[],
+  now: number
+): Promise<string | null> {
+  const nowIso = new Date(now).toISOString();
+  const { error } = await supabaseAdmin.from('otp_rate_limits').upsert(
+    {
+      rate_key: rateKey,
+      request_timestamps: recent,
+      last_sent_at: nowIso,
+      updated_at: nowIso,
+    },
+    { onConflict: 'rate_key' }
+  );
+  return error ? error.message : null;
+}
+
+/**
+ * Checks persistent rate limits and resend cooldown stored in `public.otp_rate_limits`.
+ */
+export async function checkDbOtpRateLimit(
+  supabaseAdmin: SupabaseClient,
   key: string,
-  opts?: { maxRequests?: number; windowMs?: number; cooldownMs?: number }
-): { allowed: boolean; retryAfterSec?: number; reason?: string } {
+  opts?: { maxRequests?: number; windowMs?: number; cooldownMs?: number; recordOnAllow?: boolean }
+): Promise<{ allowed: boolean; retryAfterSec?: number; reason?: string }> {
   const maxRequests = opts?.maxRequests ?? 5;
   const windowMs = opts?.windowMs ?? 15 * 60 * 1000;
   const cooldownMs = opts?.cooldownMs ?? getOtpResendCooldownSeconds() * 1000;
-  const now = Date.now();
   const cleanKey = key.trim().toLowerCase();
-  const existing = rateLimitStore.get(cleanKey) || { timestamps: [], lastSentAt: 0 };
+  const now = Date.now();
 
-  if (cooldownMs > 0 && existing.lastSentAt > 0 && now - existing.lastSentAt < cooldownMs) {
-    const retryAfterSec = Math.max(1, Math.ceil((cooldownMs - (now - existing.lastSentAt)) / 1000));
+  const { data: existing, error: fetchErr } = await supabaseAdmin
+    .from('otp_rate_limits')
+    .select('request_timestamps, last_sent_at')
+    .eq('rate_key', cleanKey)
+    .maybeSingle();
+
+  if (fetchErr) {
+    throw new Error(`Unable to check OTP rate limits: ${fetchErr.message}`);
+  }
+
+  const lastSentMs = existing?.last_sent_at ? Date.parse(existing.last_sent_at) : 0;
+  if (cooldownMs > 0 && lastSentMs > 0 && now - lastSentMs < cooldownMs) {
+    const retryAfterSec = Math.max(1, Math.ceil((cooldownMs - (now - lastSentMs)) / 1000));
     return {
       allowed: false,
       retryAfterSec,
@@ -194,7 +256,8 @@ export function checkOtpRateLimit(
     };
   }
 
-  const recent = existing.timestamps.filter((t) => now - t < windowMs);
+  const recent = parseRecentTimestamps(existing?.request_timestamps, now, windowMs);
+
   if (recent.length >= maxRequests) {
     const oldest = recent[0];
     const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
@@ -205,239 +268,182 @@ export function checkOtpRateLimit(
     };
   }
 
-  recent.push(now);
-  rateLimitStore.set(cleanKey, { timestamps: recent, lastSentAt: now });
+  if (opts?.recordOnAllow) {
+    recent.push(now);
+    const errMsg = await upsertRateLimitRow(supabaseAdmin, cleanKey, recent, now);
+    if (errMsg) {
+      throw new Error(`Unable to record OTP rate limit: ${errMsg}`);
+    }
+  }
+
   return { allowed: true };
 }
 
-export function generateNumericOtp(): string {
-  return String(crypto.randomInt(100000, 1000000));
+export async function recordDbOtpRateLimit(
+  supabaseAdmin: SupabaseClient,
+  key: string,
+  opts?: { windowMs?: number }
+): Promise<void> {
+  const windowMs = opts?.windowMs ?? 15 * 60 * 1000;
+  const cleanKey = key.trim().toLowerCase();
+  const now = Date.now();
+
+  const { data: existing } = await supabaseAdmin
+    .from('otp_rate_limits')
+    .select('request_timestamps')
+    .eq('rate_key', cleanKey)
+    .maybeSingle();
+
+  const recent = parseRecentTimestamps(existing?.request_timestamps, now, windowMs);
+  recent.push(now);
+  await upsertRateLimitRow(supabaseAdmin, cleanKey, recent, now);
 }
 
-export function setOtp(
-  identifier: string,
-  otp: string,
-  channel: OtpChannel,
-  opts: {
-    ttlMinutes?: number;
-    purpose: OtpPurpose;
+/**
+ * Stores a new HMAC-SHA256 hashed OTP in `public.password_reset_otps` while immediately
+ * invalidating any prior active OTPs or unconsumed reset tokens for `(email, portal)`.
+ */
+export async function issuePasswordResetOtp(
+  supabaseAdmin: SupabaseClient,
+  params: {
+    email: string;
+    userId: string;
+    authUserId: string | null;
     portal: RecoveryPortal;
+    otp: string;
   }
-): OtpRecord {
-  const cleanId = identifier.trim().toLowerCase();
-  const purpose = opts.purpose;
-  const portal = opts.portal;
-  const ttlMinutes = opts.ttlMinutes ?? getOtpExpiryMinutes();
-  const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
-  const key = makeStoreKey(cleanId, purpose, portal);
+): Promise<IssuedOtpRecord> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const expiryMinutes = getOtpExpiryMinutes();
+  const expiresAtMs = nowMs + expiryMinutes * 60 * 1000;
+  const expiresAtIso = new Date(expiresAtMs).toISOString();
+  const maxAttempts = getOtpMaxAttempts();
 
-  // Immediately invalidate any previous active OTP & reset token for this key
-  const previousRecord = otpStore.get(key);
-  if (previousRecord?.otpId) {
-    revokedOtpIds.add(previousRecord.otpId);
-  }
-  const previousActiveId = activeOtpIdByKey.get(key);
-  if (previousActiveId) {
-    revokedOtpIds.add(previousActiveId);
-  }
-  const prevReset = resetTokenStore.get(key);
-  if (prevReset?.resetId) {
-    consumedResetIds.add(prevReset.resetId);
-    resetTokenStore.delete(key);
+  // Opportunistic cleanup of stale records older than 24 hours
+  const cutoffIso = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+  await supabaseAdmin.from('password_reset_otps').delete().lt('created_at', cutoffIso);
+
+  // Immediately revoke previous active OTPs and unused reset tokens for this account + portal
+  const { error: revokeErr } = await supabaseAdmin
+    .from('password_reset_otps')
+    .update({ revoked_at: nowIso })
+    .eq('email', cleanEmail)
+    .eq('portal_role', params.portal)
+    .is('revoked_at', null);
+
+  if (revokeErr) {
+    throw new Error(`Unable to invalidate prior OTP challenges: ${revokeErr.message}`);
   }
 
-  const otpId = crypto.randomBytes(16).toString('hex');
   const nonce = crypto.randomBytes(16).toString('hex');
-  const otpHash = computeOtpHash(cleanId, purpose, portal, nonce, otp);
+  const otpHash = computeOtpHash(cleanEmail, 'recovery', params.portal, nonce, params.otp);
 
-  const record: OtpRecord = {
-    otpId,
-    nonce,
-    otpHash,
-    purpose,
-    portal,
-    expiresAt,
-    channel,
-    createdAt: Date.now(),
-    attempts: 0,
-    maxAttempts: getOtpMaxAttempts(),
+  const { data: inserted, error: insertErr } = await supabaseAdmin
+    .from('password_reset_otps')
+    .insert({
+      email: cleanEmail,
+      user_id: params.userId,
+      auth_user_id: params.authUserId,
+      portal_role: params.portal,
+      purpose: 'recovery',
+      otp_hash: otpHash,
+      nonce,
+      expires_at: expiresAtIso,
+      attempts: 0,
+      max_attempts: maxAttempts,
+    })
+    .select('id, created_at')
+    .single();
+
+  if (insertErr || !inserted?.id) {
+    throw new Error(`Unable to persist OTP challenge in database: ${insertErr?.message || 'unknown error'}`);
+  }
+
+  return {
+    otpId: inserted.id,
+    email: cleanEmail,
+    userId: params.userId,
+    authUserId: params.authUserId,
+    purpose: 'recovery',
+    portal: params.portal,
+    expiresAt: expiresAtMs,
+    createdAt: Date.parse(inserted.created_at) || nowMs,
+    maxAttempts,
   };
-
-  otpStore.set(key, record);
-  activeOtpIdByKey.set(key, otpId);
-  attemptStore.set(otpId, 0);
-
-  return record;
 }
 
-export function createOtpSessionToken(
-  identifier: string,
-  record: OtpRecord
-): string {
-  // Never store plaintext OTP in cookie — store hashed challenge metadata only
-  return signPayload({
-    id: identifier.trim().toLowerCase(),
-    otpId: record.otpId,
-    nonce: record.nonce,
-    otpHash: record.otpHash,
-    channel: record.channel,
-    purpose: record.purpose,
-    portal: record.portal,
-    maxAttempts: record.maxAttempts,
-    exp: record.expiresAt,
-  });
-}
-
-export function getOtp(
-  identifier: string,
-  purpose: OtpPurpose,
-  portal: RecoveryPortal
-): OtpRecord | null {
-  const key = makeStoreKey(identifier, purpose, portal);
-  const record = otpStore.get(key) || null;
-  if (!record) return null;
-  if (revokedOtpIds.has(record.otpId)) {
-    otpStore.delete(key);
-    return null;
-  }
-  if (Date.now() > record.expiresAt) {
-    revokedOtpIds.add(record.otpId);
-    otpStore.delete(key);
-    return null;
-  }
-  return record;
-}
-
-function invalidateChallenge(key: string, otpId: string): void {
-  revokedOtpIds.add(otpId);
-  otpStore.delete(key);
-  if (activeOtpIdByKey.get(key) === otpId) {
-    activeOtpIdByKey.delete(key);
-  }
-}
-
-export function createResetSessionToken(
-  identifier: string,
-  resetToken: string,
-  opts: { ttlMinutes?: number; purpose: OtpPurpose; portal: RecoveryPortal }
-): string {
-  const cleanId = identifier.trim().toLowerCase();
-  const ttlMinutes = opts.ttlMinutes ?? 10;
-  const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
-  const key = makeStoreKey(cleanId, opts.purpose, opts.portal);
-  const resetId = crypto.randomBytes(12).toString('hex');
-  const tokenHash = computeResetHash(cleanId, opts.purpose, opts.portal, resetToken);
-
-  const prev = resetTokenStore.get(key);
-  if (prev?.resetId) consumedResetIds.add(prev.resetId);
-
-  resetTokenStore.set(key, {
-    resetId,
-    tokenHash,
-    purpose: opts.purpose,
-    portal: opts.portal,
-    expiresAt,
-  });
-
-  return signPayload({
-    id: cleanId,
-    resetId,
-    tokenHash,
-    purpose: opts.purpose,
-    portal: opts.portal,
-    exp: expiresAt,
-  });
-}
-
-export function verifyOtp(
-  identifier: string,
-  enteredOtp: string,
-  signedSessionCookie: string | undefined,
-  opts: {
-    expectedPurpose: OtpPurpose;
+/**
+ * Verifies an entered 6-digit OTP against the active DB row, tracking attempts atomically
+ * and marking the OTP single-use (`used_at`) while minting a single-use `resetToken`.
+ */
+export async function verifyPasswordResetOtpInDb(
+  supabaseAdmin: SupabaseClient,
+  params: {
+    email: string;
+    enteredOtp: string;
     portal: RecoveryPortal;
+    signedSessionCookie?: string;
   }
-): {
+): Promise<{
   valid: boolean;
   exhausted?: boolean;
   error?: string;
+  resetId?: string;
   resetToken?: string;
-} {
-  const cleanId = identifier.trim().toLowerCase();
-  const cleanOtp = enteredOtp.trim();
-  const expectedPurpose = opts.expectedPurpose;
-  const portal = opts.portal;
-  const key = makeStoreKey(cleanId, expectedPurpose, portal);
+}> {
+  const cleanId = params.email.trim().toLowerCase();
+  const cleanOtp = params.enteredOtp.trim();
 
   if (!/^\d{6}$/.test(cleanOtp)) {
     return { valid: false, error: 'Please enter a valid 6-digit verification code.' };
   }
 
-  // Prefer server store record; fall back to signed hashed cookie across serverless instances
-  let challenge = getOtp(cleanId, expectedPurpose, portal);
+  const cookieCheck = verifySignedPayload<{
+    id: string;
+    otpId: string;
+    purpose: OtpPurpose;
+    portal: RecoveryPortal;
+  }>(params.signedSessionCookie);
 
-  if (!challenge && signedSessionCookie) {
-    const cookiePayload = verifySignedPayload<{
-      id: string;
-      otpId: string;
-      nonce: string;
-      otpHash: string;
-      purpose: OtpPurpose;
-      portal: RecoveryPortal;
-      maxAttempts?: number;
-      exp?: number;
-    }>(signedSessionCookie);
-
-    if (
-      cookiePayload &&
-      cookiePayload.id === cleanId &&
-      cookiePayload.purpose === expectedPurpose &&
-      cookiePayload.portal === portal &&
-      cookiePayload.otpId &&
-      cookiePayload.nonce &&
-      cookiePayload.otpHash &&
-      typeof cookiePayload.exp === 'number'
-    ) {
-      const latestActiveId = activeOtpIdByKey.get(key);
-      if (
-        !revokedOtpIds.has(cookiePayload.otpId) &&
-        (!latestActiveId || latestActiveId === cookiePayload.otpId)
-      ) {
-        challenge = {
-          otpId: cookiePayload.otpId,
-          nonce: cookiePayload.nonce,
-          otpHash: cookiePayload.otpHash,
-          purpose: cookiePayload.purpose,
-          portal: cookiePayload.portal,
-          expiresAt: cookiePayload.exp,
-          channel: 'email',
-          createdAt: Date.now(),
-          attempts: attemptStore.get(cookiePayload.otpId) ?? 0,
-          maxAttempts: cookiePayload.maxAttempts ?? getOtpMaxAttempts(),
-        };
-      }
-    }
-  }
-
-  if (!challenge) {
+  if (cookieCheck.present && !cookieCheck.valid) {
     return {
       valid: false,
+      exhausted: true,
+      error: 'Verification session has expired or is invalid. Please request a new OTP.',
+    };
+  }
+
+  const { data: latestRow, error: fetchErr } = await supabaseAdmin
+    .from('password_reset_otps')
+    .select('*')
+    .eq('email', cleanId)
+    .eq('portal_role', params.portal)
+    .eq('purpose', 'recovery')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle<DbOtpRow>();
+
+  if (fetchErr) {
+    throw new Error(`Unable to verify OTP in database: ${fetchErr.message}`);
+  }
+
+  if (!latestRow) {
+    return {
+      valid: false,
+      exhausted: true,
       error: 'Verification code has expired or is invalid. Please request a new OTP.',
     };
   }
 
-  if (revokedOtpIds.has(challenge.otpId)) {
-    invalidateChallenge(key, challenge.otpId);
-    return {
-      valid: false,
-      exhausted: true,
-      error: 'This OTP has already been used or invalidated. Please request a new OTP.',
-    };
-  }
-
-  const latestActiveId = activeOtpIdByKey.get(key);
-  if (latestActiveId && latestActiveId !== challenge.otpId) {
-    revokedOtpIds.add(challenge.otpId);
+  if (
+    cookieCheck.valid &&
+    cookieCheck.payload &&
+    cookieCheck.payload.id === cleanId &&
+    cookieCheck.payload.portal === params.portal &&
+    cookieCheck.payload.otpId !== latestRow.id
+  ) {
     return {
       valid: false,
       exhausted: true,
@@ -445,8 +451,30 @@ export function verifyOtp(
     };
   }
 
-  if (Date.now() > challenge.expiresAt) {
-    invalidateChallenge(key, challenge.otpId);
+  if (latestRow.used_at || latestRow.revoked_at) {
+    if (latestRow.attempts >= latestRow.max_attempts) {
+      return {
+        valid: false,
+        exhausted: true,
+        error: 'Too many incorrect OTP attempts. Please request a new verification code.',
+      };
+    }
+    return {
+      valid: false,
+      exhausted: true,
+      error: 'This OTP has already been used or invalidated. Please request a new OTP.',
+    };
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  if (nowMs > Date.parse(latestRow.expires_at)) {
+    await supabaseAdmin
+      .from('password_reset_otps')
+      .update({ revoked_at: nowIso })
+      .eq('id', latestRow.id)
+      .is('revoked_at', null);
+
     return {
       valid: false,
       exhausted: true,
@@ -454,21 +482,38 @@ export function verifyOtp(
     };
   }
 
-  const candidateHash = computeOtpHash(
-    cleanId,
-    expectedPurpose,
-    portal,
-    challenge.nonce,
-    cleanOtp
-  );
+  if (latestRow.attempts >= latestRow.max_attempts) {
+    await supabaseAdmin
+      .from('password_reset_otps')
+      .update({ revoked_at: nowIso })
+      .eq('id', latestRow.id)
+      .is('revoked_at', null);
 
-  if (!timingSafeHexEquals(candidateHash, challenge.otpHash)) {
-    const nextAttempts = (attemptStore.get(challenge.otpId) ?? challenge.attempts ?? 0) + 1;
-    attemptStore.set(challenge.otpId, nextAttempts);
-    challenge.attempts = nextAttempts;
+    return {
+      valid: false,
+      exhausted: true,
+      error: 'Too many incorrect OTP attempts. Please request a new verification code.',
+    };
+  }
 
-    if (nextAttempts >= challenge.maxAttempts) {
-      invalidateChallenge(key, challenge.otpId);
+  const candidateHash = computeOtpHash(cleanId, 'recovery', params.portal, latestRow.nonce, cleanOtp);
+
+  if (!timingSafeHexEquals(candidateHash, latestRow.otp_hash)) {
+    const nextAttempts = latestRow.attempts + 1;
+    const exhausted = nextAttempts >= latestRow.max_attempts;
+
+    await supabaseAdmin
+      .from('password_reset_otps')
+      .update({
+        attempts: nextAttempts,
+        ...(exhausted ? { revoked_at: nowIso } : {}),
+      })
+      .eq('id', latestRow.id)
+      .eq('attempts', latestRow.attempts)
+      .is('used_at', null)
+      .is('revoked_at', null);
+
+    if (exhausted) {
       return {
         valid: false,
         exhausted: true,
@@ -476,94 +521,144 @@ export function verifyOtp(
       };
     }
 
-    if (otpStore.has(key)) {
-      otpStore.set(key, challenge);
-    }
-
-    const remaining = challenge.maxAttempts - nextAttempts;
+    const remaining = latestRow.max_attempts - nextAttempts;
     return {
       valid: false,
       error: `Invalid 6-digit verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
     };
   }
 
-  // Single-use: consume/revoke OTP immediately on verification
-  invalidateChallenge(key, challenge.otpId);
+  const resetToken = `tok-${crypto.randomBytes(24).toString('hex')}`;
+  const resetTokenHash = computeResetTokenHash(cleanId, 'recovery', params.portal, resetToken);
+  const resetExpiresAtIso = new Date(nowMs + 10 * 60 * 1000).toISOString();
 
-  const resetToken = `tok-${crypto.randomBytes(16).toString('hex')}`;
-  return { valid: true, resetToken };
+  // Atomic single-use consumption of OTP + issuance of single-use reset token hash
+  const { data: consumed, error: consumeErr } = await supabaseAdmin
+    .from('password_reset_otps')
+    .update({
+      used_at: nowIso,
+      reset_token_hash: resetTokenHash,
+      reset_token_expires_at: resetExpiresAtIso,
+    })
+    .eq('id', latestRow.id)
+    .is('used_at', null)
+    .is('revoked_at', null)
+    .select('id')
+    .maybeSingle();
+
+  if (consumeErr) {
+    throw new Error(`Unable to complete OTP verification: ${consumeErr.message}`);
+  }
+
+  if (!consumed?.id) {
+    return {
+      valid: false,
+      exhausted: true,
+      error: 'This OTP has already been used or invalidated. Please request a new OTP.',
+    };
+  }
+
+  return { valid: true, resetId: consumed.id, resetToken };
 }
 
-export function verifyResetToken(
-  identifier: string,
-  token: string,
-  signedResetCookie: string | undefined,
-  opts: {
-    expectedPurpose: OtpPurpose;
+/**
+ * Verifies AND atomically consumes a single-use password reset authorization token in PostgreSQL.
+ */
+export async function consumePasswordResetTokenInDb(
+  supabaseAdmin: SupabaseClient,
+  params: {
+    email: string;
+    resetToken: string;
     portal: RecoveryPortal;
-    consume?: boolean;
+    signedResetCookie?: string;
   }
-): boolean {
-  const cleanId = identifier.trim().toLowerCase();
-  const cleanTok = token.trim();
-  const expectedPurpose = opts.expectedPurpose;
-  const portal = opts.portal;
-  const key = makeStoreKey(cleanId, expectedPurpose, portal);
-  const candidateHash = computeResetHash(cleanId, expectedPurpose, portal, cleanTok);
+): Promise<{ ok: boolean; error?: string; resetId?: string; userId?: string; authUserId?: string | null }> {
+  const cleanId = params.email.trim().toLowerCase();
+  const cleanTok = params.resetToken.trim();
 
-  const memRec = resetTokenStore.get(key);
-  if (memRec) {
-    if (consumedResetIds.has(memRec.resetId) || Date.now() > memRec.expiresAt) {
-      resetTokenStore.delete(key);
-      return false;
-    }
-    if (!timingSafeHexEquals(candidateHash, memRec.tokenHash)) {
-      return false;
-    }
-    if (opts.consume) {
-      consumedResetIds.add(memRec.resetId);
-      resetTokenStore.delete(key);
-    }
-    return true;
+  if (!cleanTok || !cleanTok.startsWith('tok-')) {
+    return { ok: false, error: 'Invalid password recovery token. Please request a new OTP.' };
   }
 
-  const cookiePayload = verifySignedPayload<{
+  const cookieCheck = verifySignedPayload<{
     id: string;
     resetId: string;
-    tokenHash: string;
     purpose: OtpPurpose;
-    portal: string;
-    exp: number;
-  }>(signedResetCookie);
+    portal: RecoveryPortal;
+  }>(params.signedResetCookie);
 
-  if (
-    cookiePayload &&
-    cookiePayload.id === cleanId &&
-    cookiePayload.purpose === expectedPurpose &&
-    cookiePayload.portal === portal &&
-    cookiePayload.resetId &&
-    !consumedResetIds.has(cookiePayload.resetId) &&
-    timingSafeHexEquals(candidateHash, cookiePayload.tokenHash)
-  ) {
-    if (opts.consume) {
-      consumedResetIds.add(cookiePayload.resetId);
+  if (cookieCheck.present) {
+    if (
+      !cookieCheck.valid ||
+      !cookieCheck.payload ||
+      cookieCheck.payload.id !== cleanId ||
+      cookieCheck.payload.portal !== params.portal ||
+      cookieCheck.payload.purpose !== 'recovery' ||
+      !UUID_PATTERN.test(cookieCheck.payload.resetId)
+    ) {
+      return {
+        ok: false,
+        error: 'Invalid or expired password recovery session. Please request a new OTP.',
+      };
     }
-    return true;
   }
 
-  return false;
+  const nowIso = new Date().toISOString();
+  const candidateTokenHash = computeResetTokenHash(cleanId, 'recovery', params.portal, cleanTok);
+
+  let query = supabaseAdmin
+    .from('password_reset_otps')
+    .update({
+      reset_used_at: nowIso,
+      revoked_at: nowIso,
+    })
+    .eq('email', cleanId)
+    .eq('portal_role', params.portal)
+    .eq('purpose', 'recovery')
+    .eq('reset_token_hash', candidateTokenHash)
+    .not('used_at', 'is', null)
+    .is('revoked_at', null)
+    .is('reset_used_at', null)
+    .gt('reset_token_expires_at', nowIso);
+
+  if (cookieCheck.valid && cookieCheck.payload?.resetId) {
+    query = query.eq('id', cookieCheck.payload.resetId);
+  }
+
+  const { data: claimed, error: claimErr } = await query
+    .select('id, user_id, auth_user_id')
+    .maybeSingle();
+
+  if (claimErr) {
+    throw new Error(`Unable to validate password recovery token: ${claimErr.message}`);
+  }
+
+  if (!claimed?.id) {
+    return {
+      ok: false,
+      error: 'Invalid, expired, or already-used password recovery session. Please request a new OTP.',
+    };
+  }
+
+  return {
+    ok: true,
+    resetId: claimed.id,
+    userId: claimed.user_id,
+    authUserId: claimed.auth_user_id,
+  };
 }
 
-export function clearOtp(
-  identifier: string,
-  purpose: OtpPurpose,
+export async function revokeActiveOtpsInDb(
+  supabaseAdmin: SupabaseClient,
+  email: string,
   portal: RecoveryPortal
-): void {
-  const key = makeStoreKey(identifier, purpose, portal);
-  const rec = otpStore.get(key);
-  if (rec?.otpId) {
-    revokedOtpIds.add(rec.otpId);
-  }
-  otpStore.delete(key);
-  activeOtpIdByKey.delete(key);
+): Promise<void> {
+  const cleanId = email.trim().toLowerCase();
+  const nowIso = new Date().toISOString();
+  await supabaseAdmin
+    .from('password_reset_otps')
+    .update({ revoked_at: nowIso })
+    .eq('email', cleanId)
+    .eq('portal_role', portal)
+    .is('revoked_at', null);
 }
