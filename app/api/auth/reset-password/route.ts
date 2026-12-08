@@ -8,6 +8,7 @@ import { mutateServerDb } from '@/lib/server-db';
 import { hashPassword } from '@/lib/password';
 import {
   findSupabaseCustomerByEmail,
+  syncSupabaseDealerPasswordIfPresent,
   updateSupabaseCustomerPassword,
 } from '@/lib/supabase/admin';
 
@@ -106,15 +107,15 @@ export async function POST(request: Request) {
     // Dealer password reset: hash with scrypt and preserve dealer status / approval state
     const updateResult = mutateServerDb((state) => {
       const matchedDealer = state.dealers.find((d) => d.email.toLowerCase() === cleanId);
-      if (!matchedDealer) {
+      const existingCred = state.dealerCredentials[cleanId];
+      if (!matchedDealer && !existingCred) {
         return { found: false as const };
       }
-      const existingCred = state.dealerCredentials[cleanId];
       state.dealerCredentials[cleanId] = {
-        dealerId: matchedDealer.id,
+        dealerId: matchedDealer?.id || existingCred!.dealerId,
         email: cleanId,
         password: hashPassword(newPassword),
-        status: existingCred?.status || matchedDealer.status,
+        status: existingCred?.status || matchedDealer?.status || 'pending',
       };
       return { found: true as const };
     });
@@ -125,6 +126,8 @@ export async function POST(request: Request) {
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
+
+    await syncSupabaseDealerPasswordIfPresent(cleanId, newPassword);
 
     const response = NextResponse.json(
       {

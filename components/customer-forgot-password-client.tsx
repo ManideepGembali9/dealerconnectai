@@ -18,6 +18,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import {
+  completePasswordReset,
+  requestPasswordResetOtp,
+  verifyPasswordResetOtp,
+} from '@/lib/recovery-client';
 
 type Step = 'send-otp' | 'verify-otp' | 'new-password' | 'success';
 
@@ -64,31 +69,17 @@ export function CustomerForgotPasswordClient() {
 
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: cleanId,
-          portal: 'customer',
-          type: 'recovery',
-          channel: 'email',
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const res = await requestPasswordResetOtp({ email: cleanId, portal: 'customer' });
       if (!res.ok) {
-        setError(data?.error || 'Unable to process recovery request. Please try again.');
+        setError(res.error);
         return;
       }
 
-      setInfoMessage(
-        data?.message ||
-          'If an account is registered with this email address, a 6-digit verification OTP has been sent.'
-      );
+      setInfoMessage(res.message);
       setOtpCode('');
       setStep('verify-otp');
-      setTimer(typeof data?.cooldownSeconds === 'number' ? data.cooldownSeconds : 60);
-    } catch {
-      setError('Failed to send OTP. Please try again.');
+      setTimer(res.cooldownSeconds);
+      toast.success(res.message);
     } finally {
       setLoading(false);
     }
@@ -105,27 +96,20 @@ export function CustomerForgotPasswordClient() {
 
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: identifier.trim().toLowerCase(),
-          otp: cleanOtp,
-          portal: 'customer',
-          type: 'recovery',
-        }),
+      const res = await verifyPasswordResetOtp({
+        email: identifier,
+        otp: cleanOtp,
+        portal: 'customer',
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success || !data.resetToken) {
-        setError(data?.error || 'Invalid or expired verification code.');
+      if (!res.ok) {
+        setError(res.error);
         return;
       }
 
-      setResetToken(data.resetToken);
-      setInfoMessage(null);
+      setResetToken(res.resetToken);
+      setInfoMessage(res.message);
       setStep('new-password');
-    } catch {
-      setError('OTP verification failed. Please try again.');
+      toast.success('OTP verified successfully!');
     } finally {
       setLoading(false);
     }
@@ -145,26 +129,20 @@ export function CustomerForgotPasswordClient() {
 
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: identifier.trim().toLowerCase(),
-          resetToken,
-          newPassword,
-          portal: 'customer',
-        }),
+      const res = await completePasswordReset({
+        email: identifier,
+        resetToken,
+        newPassword,
+        portal: 'customer',
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.success) {
-        setError(data?.error || 'Failed to update password. Please request a new OTP.');
+      if (!res.ok) {
+        setError(res.error);
         return;
       }
 
+      setInfoMessage(res.message);
       toast.success('Password updated successfully! Redirecting to Customer Login...');
       setStep('success');
-    } catch {
-      setError('Failed to reset password. Please try again.');
     } finally {
       setLoading(false);
     }

@@ -92,19 +92,6 @@ type AuthContextType = {
     isNewCustomer?: boolean;
     profile?: CustomerProfile;
   }>;
-  sendOtp: (
-    identifier: string,
-    channel?: 'email',
-    portal?: 'customer' | 'dealer',
-    purpose?: 'recovery'
-  ) => Promise<{ otp: string; error: string | null; message?: string; masked?: string }>;
-  resetPasswordWithOtp: (
-    identifier: string,
-    enteredOtp: string,
-    newPassword: string,
-    portal?: 'customer' | 'dealer',
-    verifiedResetToken?: string
-  ) => Promise<{ error: string | null }>;
   refreshCustomer: () => Promise<void>;
   updateCustomerProfile: (
     data: Partial<CustomerProfile>
@@ -594,90 +581,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const sendOtp = useCallback(
-    async (
-      identifier: string,
-      channel: 'email' = 'email',
-      portal: 'customer' | 'dealer' = 'customer',
-      purpose: 'recovery' = 'recovery'
-    ): Promise<{ otp: string; error: string | null; message?: string; masked?: string }> => {
-      try {
-        const cleanId = identifier.trim().toLowerCase();
-        if (!cleanId) return { otp: '', error: 'Please enter a valid registered email address.' };
-
-        const res = await fetch('/api/auth/send-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ identifier: cleanId, channel, portal, type: purpose }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.success) {
-          return { otp: '', error: data?.error || 'Failed to send verification code.' };
-        }
-        return {
-          otp: '',
-          error: null,
-          message: data.message,
-        };
-      } catch (err: unknown) {
-        return { otp: '', error: err instanceof Error ? err.message : 'Failed to send OTP' };
-      }
-    },
-    []
-  );
-
-  const resetPasswordWithOtp = useCallback(
-    async (
-      identifier: string,
-      enteredOtp: string,
-      newPassword: string,
-      portal: 'customer' | 'dealer' = 'customer',
-      verifiedResetToken?: string
-    ): Promise<{ error: string | null }> => {
-      try {
-        const cleanId = identifier.trim().toLowerCase();
-        let resetToken = verifiedResetToken || '';
-
-        if (!resetToken) {
-          const verifyRes = await fetch('/api/auth/verify-otp', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              identifier: cleanId,
-              otp: enteredOtp,
-              portal,
-              type: 'recovery',
-            }),
-          });
-          const verifyData = await verifyRes.json().catch(() => ({}));
-          if (!verifyRes.ok || !verifyData.success || !verifyData.resetToken) {
-            return { error: verifyData?.error || 'Invalid or expired verification code.' };
-          }
-          resetToken = verifyData.resetToken;
-        }
-
-        const resetRes = await fetch('/api/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            identifier: cleanId,
-            resetToken,
-            newPassword,
-            portal,
-          }),
-        });
-        const resetData = await resetRes.json().catch(() => ({}));
-        if (!resetRes.ok || !resetData.success) {
-          return { error: resetData?.error || 'Failed to reset password.' };
-        }
-        return { error: null };
-      } catch (err: unknown) {
-        return { error: err instanceof Error ? err.message : 'Failed to reset password' };
-      }
-    },
-    []
-  );
-
   const refreshCustomer = useCallback(async () => {
     await restoreCustomerSlice();
   }, [restoreCustomerSlice]);
@@ -729,8 +632,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         signUpCustomer,
         signInWithGoogle,
-        sendOtp,
-        resetPasswordWithOtp,
         refreshCustomer,
         updateCustomerProfile,
         updateDealerProfile,

@@ -50,7 +50,6 @@ export async function POST(request: Request) {
     const result = verifyOtp(cleanId, cleanOtp, otpCookie, {
       expectedPurpose: 'recovery',
       portal: portalRaw,
-      consume: false,
     });
 
     if (!result.valid || !result.resetToken) {

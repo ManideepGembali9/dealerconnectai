@@ -15,6 +15,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
 import {
+  completePasswordReset,
+  requestPasswordResetOtp,
+  verifyPasswordResetOtp,
+} from '@/lib/recovery-client';
+import {
   AlertCircle,
   ArrowRight,
   Check,
@@ -60,7 +65,6 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [resettingPassword, setResettingPassword] = useState(false);
-  const [maskedDest, setMaskedDest] = useState('');
   const [otpStatusMessage, setOtpStatusMessage] = useState('');
   const [resendCountdown, setResendCountdown] = useState(60);
   const [resetToken, setResetToken] = useState('');
@@ -165,28 +169,16 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
 
     setOtpSending(true);
     try {
-      const res = await fetch('/api/auth/send-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: cleanId,
-          channel: 'email',
-          portal: 'dealer',
-          type: 'recovery',
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to dispatch verification code.');
+      const res = await requestPasswordResetOtp({ email: cleanId, portal: 'dealer' });
+      if (!res.ok) {
+        throw new Error(res.error);
       }
 
-      setMaskedDest(cleanId);
-      setOtpStatusMessage(data.message || 'If an account is registered with this email, a 6-digit OTP has been sent.');
+      setOtpStatusMessage(res.message);
       setOtpCode('');
-      setResendCountdown(typeof data?.cooldownSeconds === 'number' ? data.cooldownSeconds : 60);
+      setResendCountdown(res.cooldownSeconds);
       setForgotStep('otp');
-      toast.success('If an account is registered with this email, a 6-digit OTP has been sent.');
+      toast.success(res.message);
     } catch (err: unknown) {
       setForgotError(err instanceof Error ? err.message : 'Failed to send OTP code.');
     } finally {
@@ -206,23 +198,16 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
 
     setOtpVerifying(true);
     try {
-      const res = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: forgotIdentifier.trim().toLowerCase(),
-          otp: cleanOtp,
-          portal: 'dealer',
-          type: 'recovery',
-        }),
+      const res = await verifyPasswordResetOtp({
+        email: forgotIdentifier,
+        otp: cleanOtp,
+        portal: 'dealer',
       });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok || !data.success || !data.resetToken) {
-        throw new Error(data.error || 'Invalid or expired verification code.');
+      if (!res.ok) {
+        throw new Error(res.error);
       }
 
-      setResetToken(data.resetToken);
+      setResetToken(res.resetToken);
       setForgotStep('new-password');
       toast.success('Email OTP verified! Set your new dealer password.');
     } catch (err: unknown) {
@@ -249,20 +234,14 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     setResettingPassword(true);
     try {
       const cleanId = forgotIdentifier.trim().toLowerCase();
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: cleanId,
-          resetToken,
-          newPassword,
-          portal: 'dealer',
-        }),
+      const res = await completePasswordReset({
+        email: cleanId,
+        resetToken,
+        newPassword,
+        portal: 'dealer',
       });
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to update password.');
+      if (!res.ok) {
+        throw new Error(res.error);
       }
 
       setEmail(cleanId);
@@ -489,7 +468,7 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
                   <ShieldCheck className="h-5 w-5 text-foreground" /> Verify Email OTP
                 </DialogTitle>
                 <DialogDescription className="text-xs">
-                  {otpStatusMessage || `Enter the 6-digit verification code sent to ${maskedDest}.`}
+                  {otpStatusMessage || `Enter the 6-digit verification code sent to ${forgotIdentifier}.`}
                 </DialogDescription>
               </DialogHeader>
 

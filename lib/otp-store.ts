@@ -1,14 +1,12 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
 
 // Server-side HMAC/SHA-256 Hashed OTP & Single-Use Reset Token Store
 // - Stores ONLY hashed OTPs (never plaintext OTPs in memory, disk, logs, or cookies)
-// - Enforces 5-minute expiry, 60-second resend cooldown, max 5 attempts, and single-use consumption
+// - Enforces configurable expiry (default 5 min), resend cooldown (default 60s), max attempts (default 5), and single-use consumption
 // - Invalidates previous OTPs immediately whenever a new OTP is generated
-// - Keeps Admin 3-step login OTP non-expiring (expiresAt: null) while isolating portals & purposes
 
-export type OtpPurpose = 'recovery' | 'admin_login';
+export type OtpPurpose = 'recovery';
+export type RecoveryPortal = 'customer' | 'dealer';
 export type OtpChannel = 'email';
 
 export type OtpRecord = {
@@ -16,8 +14,8 @@ export type OtpRecord = {
   nonce: string;
   otpHash: string;
   purpose: OtpPurpose;
-  portal: 'customer' | 'dealer' | 'admin';
-  expiresAt: number | null; // null = never expires automatically (used for Admin 3-step login)
+  portal: RecoveryPortal;
+  expiresAt: number;
   channel: OtpChannel;
   createdAt: number;
   attempts: number;
@@ -28,7 +26,7 @@ type ResetTokenRecord = {
   resetId: string;
   tokenHash: string;
   purpose: OtpPurpose;
-  portal: 'customer' | 'dealer' | 'admin';
+  portal: RecoveryPortal;
   expiresAt: number;
 };
 
@@ -70,9 +68,6 @@ const activeOtpIdByKey = global.__dc_otp_active_id__;
 const resetTokenStore = global.__dc_reset_store__;
 const consumedResetIds = global.__dc_reset_consumed__;
 
-const DATA_DIR = path.join(process.cwd(), '.dc-data');
-const ADMIN_OTP_FILE = path.join(DATA_DIR, 'admin-otp-store.json');
-
 export function getOtpExpiryMinutes(): number {
   const parsed = Number.parseInt(process.env.OTP_EXPIRY_MINUTES || '5', 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
@@ -88,35 +83,10 @@ export function getOtpMaxAttempts(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
 }
 
-function makeStoreKey(identifier: string, purpose: OtpPurpose, portal?: string): string {
+function makeStoreKey(identifier: string, purpose: OtpPurpose, portal: string): string {
   const cleanId = identifier.trim().toLowerCase();
-  const scope = portal ? portal.trim().toLowerCase() : 'default';
+  const scope = portal.trim().toLowerCase() || 'customer';
   return `${purpose}:${scope}:${cleanId}`;
-}
-
-function readAdminOtpMap(): Record<string, OtpRecord> {
-  try {
-    if (!fs.existsSync(ADMIN_OTP_FILE)) return {};
-    const parsed = JSON.parse(fs.readFileSync(ADMIN_OTP_FILE, 'utf8'));
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, OtpRecord>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeAdminOtpRecord(key: string, record: OtpRecord | null): void {
-  try {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    const all = readAdminOtpMap();
-    if (record) {
-      all[key] = record;
-    } else {
-      delete all[key];
-    }
-    fs.writeFileSync(ADMIN_OTP_FILE, JSON.stringify(all, null, 2), 'utf8');
-  } catch {
-    // non-fatal fallback to memory/cookie
-  }
 }
 
 const globalOtpSecretHolder = globalThis as typeof globalThis & {
@@ -251,17 +221,16 @@ export function setOtp(
   otp: string,
   channel: OtpChannel,
   opts: {
-    ttlMinutes?: number | null;
+    ttlMinutes?: number;
     purpose: OtpPurpose;
-    portal: 'customer' | 'dealer' | 'admin';
+    portal: RecoveryPortal;
   }
 ): OtpRecord {
   const cleanId = identifier.trim().toLowerCase();
   const purpose = opts.purpose;
   const portal = opts.portal;
-  const ttlMinutes =
-    purpose === 'admin_login' ? null : (opts.ttlMinutes ?? getOtpExpiryMinutes());
-  const expiresAt = ttlMinutes === null ? null : Date.now() + ttlMinutes * 60 * 1000;
+  const ttlMinutes = opts.ttlMinutes ?? getOtpExpiryMinutes();
+  const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
   const key = makeStoreKey(cleanId, purpose, portal);
 
   // Immediately invalidate any previous active OTP & reset token for this key
@@ -300,10 +269,6 @@ export function setOtp(
   activeOtpIdByKey.set(key, otpId);
   attemptStore.set(otpId, 0);
 
-  if (purpose === 'admin_login') {
-    writeAdminOtpRecord(key, record);
-  }
-
   return record;
 }
 
@@ -328,25 +293,16 @@ export function createOtpSessionToken(
 export function getOtp(
   identifier: string,
   purpose: OtpPurpose,
-  portal: 'customer' | 'dealer' | 'admin'
+  portal: RecoveryPortal
 ): OtpRecord | null {
   const key = makeStoreKey(identifier, purpose, portal);
-  let record = otpStore.get(key) || null;
-  if (!record && purpose === 'admin_login') {
-    const disk = readAdminOtpMap();
-    const diskRec = disk[key];
-    if (diskRec?.otpHash && diskRec?.otpId && !revokedOtpIds.has(diskRec.otpId)) {
-      record = diskRec;
-      otpStore.set(key, record);
-      activeOtpIdByKey.set(key, record.otpId);
-    }
-  }
+  const record = otpStore.get(key) || null;
   if (!record) return null;
   if (revokedOtpIds.has(record.otpId)) {
     otpStore.delete(key);
     return null;
   }
-  if (record.expiresAt !== null && Date.now() > record.expiresAt) {
+  if (Date.now() > record.expiresAt) {
     revokedOtpIds.add(record.otpId);
     otpStore.delete(key);
     return null;
@@ -354,25 +310,18 @@ export function getOtp(
   return record;
 }
 
-function invalidateChallenge(
-  key: string,
-  otpId: string,
-  purpose: OtpPurpose
-): void {
+function invalidateChallenge(key: string, otpId: string): void {
   revokedOtpIds.add(otpId);
   otpStore.delete(key);
   if (activeOtpIdByKey.get(key) === otpId) {
     activeOtpIdByKey.delete(key);
-  }
-  if (purpose === 'admin_login') {
-    writeAdminOtpRecord(key, null);
   }
 }
 
 export function createResetSessionToken(
   identifier: string,
   resetToken: string,
-  opts: { ttlMinutes?: number; purpose: OtpPurpose; portal: 'customer' | 'dealer' | 'admin' }
+  opts: { ttlMinutes?: number; purpose: OtpPurpose; portal: RecoveryPortal }
 ): string {
   const cleanId = identifier.trim().toLowerCase();
   const ttlMinutes = opts.ttlMinutes ?? 10;
@@ -402,31 +351,13 @@ export function createResetSessionToken(
   });
 }
 
-export function createAdminPendingToken(email: string): string {
-  return signPayload({
-    id: email.trim().toLowerCase(),
-    role: 'admin_pw_verified',
-    exp: null,
-  });
-}
-
-export function verifyAdminPendingToken(token: string | undefined, expectedEmail: string): boolean {
-  const parsed = verifySignedPayload<{ id: string; role: string }>(token);
-  return Boolean(
-    parsed &&
-      parsed.role === 'admin_pw_verified' &&
-      parsed.id === expectedEmail.trim().toLowerCase()
-  );
-}
-
 export function verifyOtp(
   identifier: string,
   enteredOtp: string,
   signedSessionCookie: string | undefined,
   opts: {
     expectedPurpose: OtpPurpose;
-    portal: 'customer' | 'dealer' | 'admin';
-    consume?: boolean;
+    portal: RecoveryPortal;
   }
 ): {
   valid: boolean;
@@ -444,7 +375,7 @@ export function verifyOtp(
     return { valid: false, error: 'Please enter a valid 6-digit verification code.' };
   }
 
-  // Prefer server store record; fall back to signed hashed cookie if process memory restarted
+  // Prefer server store record; fall back to signed hashed cookie across serverless instances
   let challenge = getOtp(cleanId, expectedPurpose, portal);
 
   if (!challenge && signedSessionCookie) {
@@ -454,9 +385,9 @@ export function verifyOtp(
       nonce: string;
       otpHash: string;
       purpose: OtpPurpose;
-      portal: 'customer' | 'dealer' | 'admin';
+      portal: RecoveryPortal;
       maxAttempts?: number;
-      exp?: number | null;
+      exp?: number;
     }>(signedSessionCookie);
 
     if (
@@ -466,7 +397,8 @@ export function verifyOtp(
       cookiePayload.portal === portal &&
       cookiePayload.otpId &&
       cookiePayload.nonce &&
-      cookiePayload.otpHash
+      cookiePayload.otpHash &&
+      typeof cookiePayload.exp === 'number'
     ) {
       const latestActiveId = activeOtpIdByKey.get(key);
       if (
@@ -479,7 +411,7 @@ export function verifyOtp(
           otpHash: cookiePayload.otpHash,
           purpose: cookiePayload.purpose,
           portal: cookiePayload.portal,
-          expiresAt: cookiePayload.exp ?? null,
+          expiresAt: cookiePayload.exp,
           channel: 'email',
           createdAt: Date.now(),
           attempts: attemptStore.get(cookiePayload.otpId) ?? 0,
@@ -492,15 +424,12 @@ export function verifyOtp(
   if (!challenge) {
     return {
       valid: false,
-      error:
-        expectedPurpose === 'admin_login'
-          ? 'No active Admin OTP challenge found. Please sign in with email and password first.'
-          : 'Verification code has expired or is invalid. Please request a new OTP.',
+      error: 'Verification code has expired or is invalid. Please request a new OTP.',
     };
   }
 
   if (revokedOtpIds.has(challenge.otpId)) {
-    invalidateChallenge(key, challenge.otpId, expectedPurpose);
+    invalidateChallenge(key, challenge.otpId);
     return {
       valid: false,
       exhausted: true,
@@ -518,8 +447,8 @@ export function verifyOtp(
     };
   }
 
-  if (challenge.expiresAt !== null && Date.now() > challenge.expiresAt) {
-    invalidateChallenge(key, challenge.otpId, expectedPurpose);
+  if (Date.now() > challenge.expiresAt) {
+    invalidateChallenge(key, challenge.otpId);
     return {
       valid: false,
       exhausted: true,
@@ -541,7 +470,7 @@ export function verifyOtp(
     challenge.attempts = nextAttempts;
 
     if (nextAttempts >= challenge.maxAttempts) {
-      invalidateChallenge(key, challenge.otpId, expectedPurpose);
+      invalidateChallenge(key, challenge.otpId);
       return {
         valid: false,
         exhausted: true,
@@ -552,9 +481,6 @@ export function verifyOtp(
     if (otpStore.has(key)) {
       otpStore.set(key, challenge);
     }
-    if (expectedPurpose === 'admin_login') {
-      writeAdminOtpRecord(key, challenge);
-    }
 
     const remaining = challenge.maxAttempts - nextAttempts;
     return {
@@ -564,11 +490,7 @@ export function verifyOtp(
   }
 
   // Single-use: consume/revoke OTP immediately on verification
-  invalidateChallenge(key, challenge.otpId, expectedPurpose);
-
-  if (opts.consume || expectedPurpose === 'admin_login') {
-    return { valid: true };
-  }
+  invalidateChallenge(key, challenge.otpId);
 
   const resetToken = `tok-${crypto.randomBytes(16).toString('hex')}`;
   return { valid: true, resetToken };
@@ -580,7 +502,7 @@ export function verifyResetToken(
   signedResetCookie: string | undefined,
   opts: {
     expectedPurpose: OtpPurpose;
-    portal: 'customer' | 'dealer' | 'admin';
+    portal: RecoveryPortal;
     consume?: boolean;
   }
 ): boolean {
@@ -637,7 +559,7 @@ export function verifyResetToken(
 export function clearOtp(
   identifier: string,
   purpose: OtpPurpose,
-  portal: 'customer' | 'dealer' | 'admin'
+  portal: RecoveryPortal
 ): void {
   const key = makeStoreKey(identifier, purpose, portal);
   const rec = otpStore.get(key);
@@ -646,7 +568,4 @@ export function clearOtp(
   }
   otpStore.delete(key);
   activeOtpIdByKey.delete(key);
-  if (purpose === 'admin_login') {
-    writeAdminOtpRecord(key, null);
-  }
 }

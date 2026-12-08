@@ -180,7 +180,7 @@ export async function POST(request: Request) {
         {
           error:
             dispatchResult.error ||
-            'Unable to send OTP email at this moment. Please verify SMTP settings.',
+            'Unable to send verification email. Please verify SMTP settings or try again later.',
         },
         { status: 503, headers: NO_STORE_HEADERS }
       );

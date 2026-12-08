@@ -115,3 +115,49 @@ export async function updateSupabaseCustomerPassword(
 
   return { ok: true };
 }
+
+/**
+ * If a Dealer account also has a dedicated Supabase Auth login (`role = 'dealer'`),
+ * keeps its Supabase Auth password synchronized without touching Customer or Admin accounts.
+ */
+export async function syncSupabaseDealerPasswordIfPresent(
+  email: string,
+  newPassword: string
+): Promise<void> {
+  const supabaseAdmin = createSupabaseAdminClient();
+  if (!supabaseAdmin) return;
+
+  const cleanEmail = email.trim().toLowerCase();
+  let page = 1;
+  const perPage = 200;
+  let matchedUser: User | null = null;
+
+  while (page <= 10) {
+    const { data: listData, error } = await supabaseAdmin.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (error || !listData?.users?.length) break;
+    const found = listData.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
+    if (found) {
+      matchedUser = found;
+      break;
+    }
+    if (listData.users.length < perPage) break;
+    page += 1;
+  }
+
+  if (!matchedUser) return;
+
+  const { data: roleRow } = await supabaseAdmin
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', matchedUser.id)
+    .maybeSingle();
+
+  if (roleRow?.role === 'dealer') {
+    await supabaseAdmin.auth.admin
+      .updateUserById(matchedUser.id, { password: newPassword })
+      .catch(() => {});
+  }
+}

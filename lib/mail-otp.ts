@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { getOtpExpiryMinutes, type OtpPurpose } from './otp-store';
+import { getOtpExpiryMinutes, type OtpPurpose, type RecoveryPortal } from './otp-store';
 
 export type SmtpEnvStatus = {
   configured: boolean;
@@ -304,9 +304,10 @@ function buildSmtpFailureHint(
 export async function dispatchOtpCode(params: {
   identifier: string;
   otp: string;
-  purpose: OtpPurpose;
-  portal: 'customer' | 'dealer' | 'admin';
+  purpose?: OtpPurpose;
+  portal: RecoveryPortal;
 }): Promise<{ ok: boolean; deliveredVia: string; error?: string }> {
+  const purpose: OtpPurpose = params.purpose || 'recovery';
   const cleanId = params.identifier.trim().toLowerCase();
   const envStatus = inspectSmtpEnvStatus();
   const {
@@ -324,7 +325,7 @@ export async function dispatchOtpCode(params: {
   if (!envStatus.configured) {
     console.error('[AUTH-OTP] SMTP configuration invalid or incomplete:', {
       portal: params.portal,
-      purpose: params.purpose,
+      purpose,
       missingRequiredEnvVars: envStatus.missingRequired,
       invalidEnvVars: envStatus.invalidEnvVars,
       missingOptionalEnvVars: envStatus.missingOptional,
@@ -350,27 +351,13 @@ export async function dispatchOtpCode(params: {
     console.warn('[AUTH-OTP] EMAIL_FROM invalid or placeholder; using GMAIL_USER sender address.');
   }
 
-  const portalLabel =
-    params.portal === 'admin'
-      ? 'Administrator'
-      : params.portal === 'dealer'
-        ? 'Dealer'
-        : 'Customer';
-
-  const isAdminLogin = params.purpose === 'admin_login';
+  const portalLabel = params.portal === 'dealer' ? 'Dealer' : 'Customer';
   const expiryMinutes = getOtpExpiryMinutes();
 
-  const subject = isAdminLogin
-    ? 'DealerConnect AI — Admin Sign-In Verification Code'
-    : 'DealerConnect AI — Password Reset OTP Verification';
-
-  const intro = isAdminLogin
-    ? 'Use the 6-digit Admin verification code below to complete your sign-in to the Admin Control Center:'
-    : 'You requested to reset your DealerConnect AI password. Enter the 6-digit verification code below to verify your identity:';
-
-  const expiryNote = isAdminLogin
-    ? 'This Admin verification code remains valid until verified or replaced by a newly requested code. Never share this code with anyone.'
-    : `This 6-digit verification code expires in ${expiryMinutes} minutes and can only be used once. If you did not request a password reset, you can safely ignore this email.`;
+  const subject = 'DealerConnect AI — Password Reset OTP Verification';
+  const intro =
+    'You requested to reset your DealerConnect AI password. Enter the 6-digit verification code below to verify your identity:';
+  const expiryNote = `This 6-digit verification code expires in ${expiryMinutes} minutes and can only be used once. If you did not request a password reset, you can safely ignore this email.`;
 
   try {
     const transporter = nodemailer.createTransport({
@@ -423,7 +410,7 @@ export async function dispatchOtpCode(params: {
     if (acceptedCount === 0 || rejectedCount > 0) {
       console.error('[AUTH-OTP] SMTP server rejected recipient:', {
         portal: params.portal,
-        purpose: params.purpose,
+        purpose,
         host,
         port,
         secure,
@@ -478,7 +465,7 @@ export async function dispatchOtpCode(params: {
     );
 
     console.error(
-      `[AUTH-OTP] Nodemailer SMTP error code=${code} responseCode=${responseCode ?? 'none'} command=${command ?? 'none'} host=${host} port=${port} secure=${secure} portal=${params.portal} purpose=${params.purpose} msg=${safeMessage}`,
+      `[AUTH-OTP] Nodemailer SMTP error code=${code} responseCode=${responseCode ?? 'none'} command=${command ?? 'none'} host=${host} port=${port} secure=${secure} portal=${params.portal} purpose=${purpose} msg=${safeMessage}`,
       {
         code,
         responseCode,
@@ -490,7 +477,7 @@ export async function dispatchOtpCode(params: {
         port,
         secure,
         portal: params.portal,
-        purpose: params.purpose,
+        purpose,
         recipient: maskDestination(cleanId),
         sender: maskDestination(from.address),
         appPasswordLooks16Letters: gmailAppPwFormatValid,
