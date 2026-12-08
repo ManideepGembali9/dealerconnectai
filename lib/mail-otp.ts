@@ -8,13 +8,34 @@ export type SmtpEnvStatus = {
   invalidEnvVars: string[];
 };
 
+export type SmtpDiagnosticResult = {
+  ok: boolean;
+  configured: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  tlsMode: 'SSL/TLS (465)' | 'STARTTLS (587)' | 'CUSTOM';
+  maskedUser: string | null;
+  maskedFrom: string | null;
+  fromMatchesUser: boolean;
+  appPasswordFormatValid: boolean;
+  missingRequired: string[];
+  missingOptional: string[];
+  invalidEnvVars: string[];
+  normalizedConfigReason?: string | null;
+  errorCode?: string;
+  responseCode?: number | null;
+  message: string;
+  hint?: string;
+};
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLACEHOLDER_PATTERN =
   /^(your-|replace-with-|example@|<.+>|changeme|dummy|placeholder)/i;
 
 function readCleanEnv(rawValue: string | undefined): string {
   if (!rawValue) return '';
-  let val = rawValue.trim();
+  let val = rawValue.replace(/[\u200B-\u200D\uFEFF\u00A0]/g, ' ').trim();
   for (let i = 0; i < 2; i++) {
     val = val.replace(/(?:\\r|\\n)+$/g, '').trim();
     if (
@@ -25,6 +46,17 @@ function readCleanEnv(rawValue: string | undefined): string {
     }
   }
   return val;
+}
+
+function readNormalizedAppPassword(rawValue: string | undefined): {
+  raw: string;
+  stripped: string;
+} {
+  const raw = readCleanEnv(rawValue);
+  return {
+    raw,
+    stripped: raw.replace(/[\s\u200B-\u200D\uFEFF]+/g, ''),
+  };
 }
 
 function isPlaceholderValue(val: string): boolean {
@@ -137,12 +169,14 @@ function sanitizeSmtpText(
  * Returns only variable names (missing/invalid) — NEVER values or secrets.
  */
 export function inspectSmtpEnvStatus(): SmtpEnvStatus {
-  const rawUser = readCleanEnv(process.env.GMAIL_USER || process.env.SMTP_USER);
-  const rawPass = readCleanEnv(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS);
+  const rawUser = readCleanEnv(process.env.GMAIL_USER) || readCleanEnv(process.env.SMTP_USER);
+  const { raw: rawPass, stripped: normalizedPass } = readNormalizedAppPassword(
+    readCleanEnv(process.env.GMAIL_APP_PASSWORD) || readCleanEnv(process.env.SMTP_PASS)
+  );
   const rawHost = readCleanEnv(process.env.SMTP_HOST);
   const rawPort = readCleanEnv(process.env.SMTP_PORT);
   const rawSecure = readCleanEnv(process.env.SMTP_SECURE);
-  const rawFrom = readCleanEnv(process.env.EMAIL_FROM || process.env.SMTP_FROM);
+  const rawFrom = readCleanEnv(process.env.EMAIL_FROM) || readCleanEnv(process.env.SMTP_FROM);
 
   const missingRequired: string[] = [];
   const missingOptional: string[] = [];
@@ -154,13 +188,14 @@ export function inspectSmtpEnvStatus(): SmtpEnvStatus {
     invalidEnvVars.push('GMAIL_USER');
   }
 
-  const normalizedPass = rawPass.replace(/\s+/g, '');
   if (!normalizedPass || isPlaceholderValue(rawPass)) {
     missingRequired.push('GMAIL_APP_PASSWORD');
   }
 
   if (!rawHost || isPlaceholderValue(rawHost)) {
     missingOptional.push('SMTP_HOST');
+  } else if (!isGmailHost(rawHost)) {
+    invalidEnvVars.push('SMTP_HOST');
   }
 
   if (!rawPort) {
@@ -195,14 +230,42 @@ export function getMissingSmtpEnvVars(): string[] {
   return inspectSmtpEnvStatus().missingRequired;
 }
 
-function getSmtpConfig() {
-  const user = readCleanEnv(process.env.GMAIL_USER || process.env.SMTP_USER);
-  const passRaw = readCleanEnv(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS);
-  const pass = passRaw.replace(/\s+/g, '');
+type ResolvedSmtpConfig = {
+  user: string;
+  passRaw: string;
+  pass: string;
+  host: string;
+  port: number;
+  secure: boolean;
+  requireTLS: boolean;
+  tlsMode: 'SSL/TLS (465)' | 'STARTTLS (587)' | 'CUSTOM';
+  from: { name: string; address: string; usedFallback: boolean };
+  appPasswordFormatValid: boolean;
+  normalizedConfigReason: string | null;
+};
+
+function getSmtpConfig(): ResolvedSmtpConfig {
+  const user = (
+    readCleanEnv(process.env.GMAIL_USER) || readCleanEnv(process.env.SMTP_USER)
+  ).toLowerCase();
+  const { raw: passRaw, stripped: pass } = readNormalizedAppPassword(
+    readCleanEnv(process.env.GMAIL_APP_PASSWORD) || readCleanEnv(process.env.SMTP_PASS)
+  );
 
   const hostEnv = readCleanEnv(process.env.SMTP_HOST);
-  const host =
-    hostEnv && !isPlaceholderValue(hostEnv) ? hostEnv : 'smtp.gmail.com';
+  let normalizedConfigReason: string | null = null;
+  let host = 'smtp.gmail.com';
+  if (hostEnv && !isPlaceholderValue(hostEnv)) {
+    if (isGmailHost(hostEnv)) {
+      host = 'smtp.gmail.com';
+    } else if (user && !/@(?:gmail|googlemail)\.com$/i.test(user)) {
+      host = hostEnv;
+    } else {
+      host = 'smtp.gmail.com';
+      normalizedConfigReason =
+        'Non-Gmail SMTP_HOST provided with GMAIL_USER; normalized host to smtp.gmail.com.';
+    }
+  }
 
   const portStr = readCleanEnv(process.env.SMTP_PORT);
   const parsedPort = portStr ? Number.parseInt(portStr, 10) : 465;
@@ -220,20 +283,21 @@ function getSmtpConfig() {
         : null;
 
   let secure = explicitSecure !== null ? explicitSecure : port === 465;
-  let normalizedConfigReason: string | null = null;
 
-  // Enforce canonical TLS configuration for Gmail SMTP (smtp.gmail.com:465, secure: true)
-  // and prevent impossible port/secure pairings (465 + secure=false or 587 + secure=true).
+  // Enforce canonical TLS rules:
+  // - Port 465 -> direct SSL/TLS (`secure: true`)
+  // - Port 587 -> STARTTLS (`secure: false`, `requireTLS: true`)
   if (isGmailHost(host)) {
     if (port === 465 && !secure) {
       secure = true;
       normalizedConfigReason =
-        'Gmail port 465 requires SSL/TLS; normalized secure=true.';
-    } else if (port === 587 && secure) {
-      port = 465;
-      secure = true;
-      normalizedConfigReason =
-        'SMTP_PORT=587 conflicts with SMTP_SECURE=true; switched Gmail SMTP to port 465 (secure=true).';
+        'Port 465 requires SSL/TLS; normalized secure=true.';
+    } else if (port === 587) {
+      if (secure) {
+        normalizedConfigReason =
+          'Port 587 uses STARTTLS rather than direct SSL/TLS; normalized secure=false with requireTLS=true.';
+      }
+      secure = false;
     } else if (port !== 465 && port !== 587) {
       port = 465;
       secure = true;
@@ -251,8 +315,12 @@ function getSmtpConfig() {
     }
   }
 
+  const requireTLS = !secure && port === 587;
+  const tlsMode: ResolvedSmtpConfig['tlsMode'] =
+    port === 465 ? 'SSL/TLS (465)' : port === 587 ? 'STARTTLS (587)' : 'CUSTOM';
+
   const from = parseFromHeader(
-    process.env.EMAIL_FROM || process.env.SMTP_FROM || '',
+    readCleanEnv(process.env.EMAIL_FROM) || readCleanEnv(process.env.SMTP_FROM),
     user
   );
 
@@ -263,10 +331,32 @@ function getSmtpConfig() {
     host,
     port,
     secure,
-    requireTLS: !secure && port === 587,
+    requireTLS,
+    tlsMode,
     from,
+    appPasswordFormatValid: /^[a-z]{16}$/i.test(pass),
     normalizedConfigReason,
   };
+}
+
+function createSmtpTransporter(config: ResolvedSmtpConfig) {
+  return nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    ...(config.requireTLS ? { requireTLS: true } : {}),
+    auth: {
+      user: config.user,
+      pass: config.pass,
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    tls: {
+      servername: config.host,
+      minVersion: 'TLSv1.2',
+    },
+  });
 }
 
 export function isSmtpConfigured(): boolean {
@@ -281,12 +371,12 @@ function buildSmtpFailureHint(
 ): string {
   if (code === 'EAUTH' || responseCode === 535 || responseCode === 534) {
     if (isGmail && !looksLikeGmailAppPassword) {
-      return 'GMAIL_APP_PASSWORD does not match Google 16-letter App Password format ([a-z]{16}); generate an App Password in Google Account Security (with 2-Step Verification enabled) rather than using a regular Gmail password.';
+      return 'GMAIL_APP_PASSWORD does not match Google 16-letter App Password format ([a-z]{16}); generate an App Password in Google Account Security (with 2-Step Verification enabled) rather than using a regular password or code with numbers.';
     }
-    return 'Gmail/SMTP rejected login credentials (535/534). Verify GMAIL_USER and generate a fresh 16-letter Google App Password, update Vercel Environment Variables, and redeploy.';
+    return 'Gmail/SMTP rejected login credentials (535/534). Verify GMAIL_USER and generate a fresh 16-letter Google App Password, update GMAIL_APP_PASSWORD in your environment, and redeploy.';
   }
   if (code === 'ESOCKET' || code === 'ETLS' || code === 'EPROTO') {
-    return 'TLS/Socket handshake failed. Verify SMTP_HOST=smtp.gmail.com, SMTP_PORT=465, and SMTP_SECURE=true.';
+    return 'TLS/Socket handshake failed. Verify SMTP_HOST=smtp.gmail.com with either SMTP_PORT=465 + SMTP_SECURE=true or SMTP_PORT=587 + SMTP_SECURE=false (STARTTLS).';
   }
   if (code === 'ETIMEDOUT' || code === 'EDNS' || code === 'ECONNREFUSED') {
     return 'Network/DNS/connection failure reaching SMTP server from runtime environment.';
@@ -294,7 +384,204 @@ function buildSmtpFailureHint(
   if (code === 'EENVELOPE' || responseCode === 550 || responseCode === 553) {
     return 'SMTP envelope/address rejected. Verify EMAIL_FROM matches or is authorized for GMAIL_USER.';
   }
-  return 'Inspect SMTP error code and responseCode above.';
+  return 'Inspect SMTP error code and responseCode in server logs.';
+}
+
+type ClassifiedSmtpError = {
+  code: string;
+  responseCode: number | null;
+  command: string | null;
+  errno: string | number | null;
+  syscall: string | null;
+  timeoutType: string | null;
+  safeMessage: string;
+  safeResponse: string;
+  hint: string;
+  publicError: string;
+};
+
+function classifySmtpError(
+  err: unknown,
+  config: ResolvedSmtpConfig,
+  extraSecrets: string[] = []
+): ClassifiedSmtpError {
+  const smtpErr = err as {
+    code?: unknown;
+    responseCode?: unknown;
+    command?: unknown;
+    response?: unknown;
+    errno?: unknown;
+    syscall?: unknown;
+    timeoutType?: unknown;
+    message?: unknown;
+  };
+  const code = typeof smtpErr?.code === 'string' ? smtpErr.code : 'UNKNOWN';
+  const responseCode =
+    typeof smtpErr?.responseCode === 'number' ? smtpErr.responseCode : null;
+  const command = typeof smtpErr?.command === 'string' ? smtpErr.command : null;
+  const errno =
+    typeof smtpErr?.errno === 'string' || typeof smtpErr?.errno === 'number'
+      ? smtpErr.errno
+      : null;
+  const syscall = typeof smtpErr?.syscall === 'string' ? smtpErr.syscall : null;
+  const timeoutType =
+    typeof smtpErr?.timeoutType === 'string' ? smtpErr.timeoutType : null;
+
+  const secretsToRedact = [
+    config.pass,
+    config.passRaw,
+    config.user,
+    ...extraSecrets,
+  ];
+  const safeMessage = sanitizeSmtpText(
+    err instanceof Error ? err.message : String(smtpErr?.message ?? 'SMTP error'),
+    secretsToRedact
+  );
+  const safeResponse = sanitizeSmtpText(smtpErr?.response, secretsToRedact);
+  const hint = buildSmtpFailureHint(
+    code,
+    responseCode,
+    isGmailHost(config.host),
+    config.appPasswordFormatValid
+  );
+
+  const combinedDiagnosis = `${safeResponse || ''} ${hint || ''} ${safeMessage || ''}`;
+  let publicError =
+    'Unable to send verification email. Please verify SMTP settings or try again later.';
+  if (
+    code === 'EAUTH' ||
+    responseCode === 535 ||
+    responseCode === 534 ||
+    /535|Username and Password not accepted|Invalid login|BadCredentials|EAUTH/i.test(
+      combinedDiagnosis
+    )
+  ) {
+    publicError =
+      'Gmail SMTP authentication failed (535). Please verify GMAIL_USER and set a valid 16-character Google App Password in GMAIL_APP_PASSWORD.';
+  } else if (
+    ['ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'ESOCKET', 'EHOSTUNREACH'].includes(
+      code
+    ) ||
+    /ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|ESOCKET|EHOSTUNREACH/i.test(
+      combinedDiagnosis
+    )
+  ) {
+    publicError = `Unable to connect to Gmail SMTP server (${config.host}:${config.port}). Please check SMTP host, port, and TLS settings.`;
+  }
+
+  return {
+    code,
+    responseCode,
+    command,
+    errno,
+    syscall,
+    timeoutType,
+    safeMessage,
+    safeResponse,
+    hint,
+    publicError,
+  };
+}
+
+/**
+ * Verifies server SMTP configuration and tests connectivity/authentication via `transporter.verify()`.
+ * Never exposes passwords, App Passwords, or unmasked email addresses.
+ */
+export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
+  const envStatus = inspectSmtpEnvStatus();
+  const config = getSmtpConfig();
+  const maskedUser = config.user ? maskDestination(config.user) : null;
+  const maskedFrom = config.from.address ? maskDestination(config.from.address) : null;
+  const fromMatchesUser = Boolean(
+    config.user && config.from.address && config.user.toLowerCase() === config.from.address.toLowerCase()
+  );
+
+  if (!envStatus.configured) {
+    const missingNames = [...envStatus.missingRequired, ...envStatus.invalidEnvVars];
+    return {
+      ok: false,
+      configured: false,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      tlsMode: config.tlsMode,
+      maskedUser,
+      maskedFrom,
+      fromMatchesUser,
+      appPasswordFormatValid: config.appPasswordFormatValid,
+      missingRequired: envStatus.missingRequired,
+      missingOptional: envStatus.missingOptional,
+      invalidEnvVars: envStatus.invalidEnvVars,
+      normalizedConfigReason: config.normalizedConfigReason,
+      message: `SMTP is not configured. Check: ${missingNames.join(', ')}.`,
+      hint: 'Set GMAIL_USER and a 16-letter Google App Password in GMAIL_APP_PASSWORD.',
+    };
+  }
+
+  try {
+    const transporter = createSmtpTransporter(config);
+    await transporter.verify();
+
+    return {
+      ok: true,
+      configured: true,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      tlsMode: config.tlsMode,
+      maskedUser,
+      maskedFrom,
+      fromMatchesUser,
+      appPasswordFormatValid: config.appPasswordFormatValid,
+      missingRequired: envStatus.missingRequired,
+      missingOptional: envStatus.missingOptional,
+      invalidEnvVars: envStatus.invalidEnvVars,
+      normalizedConfigReason: config.normalizedConfigReason,
+      message: `SMTP connection and authentication succeeded (${config.host}:${config.port}, ${config.tlsMode}).`,
+      ...(fromMatchesUser
+        ? {}
+        : {
+            hint: 'EMAIL_FROM differs from GMAIL_USER; ensure Gmail "Send mail as" allows this alias.',
+          }),
+    };
+  } catch (err: unknown) {
+    const classified = classifySmtpError(err, config);
+    console.error(
+      `[AUTH-OTP] SMTP verify failed code=${classified.code} responseCode=${classified.responseCode ?? 'none'} host=${config.host} port=${config.port} secure=${config.secure} msg=${classified.safeMessage}`,
+      {
+        code: classified.code,
+        responseCode: classified.responseCode,
+        command: classified.command,
+        host: config.host,
+        port: config.port,
+        secure: config.secure,
+        sender: maskedFrom,
+        appPasswordLooks16Letters: config.appPasswordFormatValid,
+        hint: classified.hint,
+      }
+    );
+
+    return {
+      ok: false,
+      configured: true,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      tlsMode: config.tlsMode,
+      maskedUser,
+      maskedFrom,
+      fromMatchesUser,
+      appPasswordFormatValid: config.appPasswordFormatValid,
+      missingRequired: envStatus.missingRequired,
+      missingOptional: envStatus.missingOptional,
+      invalidEnvVars: envStatus.invalidEnvVars,
+      normalizedConfigReason: config.normalizedConfigReason,
+      errorCode: classified.code,
+      responseCode: classified.responseCode,
+      message: classified.publicError,
+      hint: classified.hint,
+    };
+  }
 }
 
 /**
@@ -310,17 +597,9 @@ export async function dispatchOtpCode(params: {
   const purpose: OtpPurpose = params.purpose || 'recovery';
   const cleanId = params.identifier.trim().toLowerCase();
   const envStatus = inspectSmtpEnvStatus();
-  const {
-    user,
-    passRaw,
-    pass,
-    host,
-    port,
-    secure,
-    requireTLS,
-    from,
-    normalizedConfigReason,
-  } = getSmtpConfig();
+  const config = getSmtpConfig();
+  const { user, pass, passRaw, host, port, secure, from, appPasswordFormatValid, normalizedConfigReason } =
+    config;
 
   if (!envStatus.configured) {
     console.error('[AUTH-OTP] SMTP configuration invalid or incomplete:', {
@@ -360,23 +639,7 @@ export async function dispatchOtpCode(params: {
   const expiryNote = `This 6-digit verification code expires in ${expiryMinutes} minutes and can only be used once. If you did not request a password reset, you can safely ignore this email.`;
 
   try {
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      ...(requireTLS ? { requireTLS: true } : {}),
-      auth: {
-        user,
-        pass,
-      },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-      tls: {
-        servername: host,
-        minVersion: 'TLSv1.2',
-      },
-    });
+    const transporter = createSmtpTransporter(config);
 
     const info = await transporter.sendMail({
       from: {
@@ -428,51 +691,17 @@ export async function dispatchOtpCode(params: {
 
     return { ok: true, deliveredVia: 'Nodemailer Gmail SMTP' };
   } catch (err: unknown) {
-    const smtpErr = err as {
-      code?: unknown;
-      responseCode?: unknown;
-      command?: unknown;
-      response?: unknown;
-      errno?: unknown;
-      syscall?: unknown;
-      timeoutType?: unknown;
-      message?: unknown;
-    };
-    const code = typeof smtpErr?.code === 'string' ? smtpErr.code : 'UNKNOWN';
-    const responseCode =
-      typeof smtpErr?.responseCode === 'number' ? smtpErr.responseCode : null;
-    const command = typeof smtpErr?.command === 'string' ? smtpErr.command : null;
-    const errno =
-      typeof smtpErr?.errno === 'string' || typeof smtpErr?.errno === 'number'
-        ? smtpErr.errno
-        : null;
-    const syscall = typeof smtpErr?.syscall === 'string' ? smtpErr.syscall : null;
-    const timeoutType =
-      typeof smtpErr?.timeoutType === 'string' ? smtpErr.timeoutType : null;
-
-    const secretsToRedact = [pass, passRaw, params.otp, user, cleanId];
-    const safeMessage = sanitizeSmtpText(
-      err instanceof Error ? err.message : String(smtpErr?.message ?? 'SMTP delivery failed'),
-      secretsToRedact
-    );
-    const safeResponse = sanitizeSmtpText(smtpErr?.response, secretsToRedact);
-    const gmailAppPwFormatValid = /^[a-z]{16}$/i.test(pass);
-    const hint = buildSmtpFailureHint(
-      code,
-      responseCode,
-      isGmailHost(host),
-      gmailAppPwFormatValid
-    );
+    const classified = classifySmtpError(err, config, [params.otp, cleanId]);
 
     console.error(
-      `[AUTH-OTP] Nodemailer SMTP error code=${code} responseCode=${responseCode ?? 'none'} command=${command ?? 'none'} host=${host} port=${port} secure=${secure} portal=${params.portal} purpose=${purpose} msg=${safeMessage}`,
+      `[AUTH-OTP] Nodemailer SMTP error code=${classified.code} responseCode=${classified.responseCode ?? 'none'} command=${classified.command ?? 'none'} host=${host} port=${port} secure=${secure} portal=${params.portal} purpose=${purpose} msg=${classified.safeMessage}`,
       {
-        code,
-        responseCode,
-        command,
-        errno,
-        syscall,
-        timeoutType,
+        code: classified.code,
+        responseCode: classified.responseCode,
+        command: classified.command,
+        errno: classified.errno,
+        syscall: classified.syscall,
+        timeoutType: classified.timeoutType,
         host,
         port,
         secure,
@@ -480,28 +709,18 @@ export async function dispatchOtpCode(params: {
         purpose,
         recipient: maskDestination(cleanId),
         sender: maskDestination(from.address),
-        appPasswordLooks16Letters: gmailAppPwFormatValid,
+        appPasswordLooks16Letters: appPasswordFormatValid,
         missingOptionalEnvVars: envStatus.missingOptional,
         invalidEnvVars: envStatus.invalidEnvVars,
-        smtpResponse: safeResponse || undefined,
-        hint,
+        smtpResponse: classified.safeResponse || undefined,
+        hint: classified.hint,
       }
     );
-
-    const combinedDiagnosis = `${safeResponse || ''} ${hint || ''}`;
-    let publicError = 'Unable to send verification email. Please verify SMTP settings or try again later.';
-    if (/535|Username and Password not accepted|Invalid login|BadCredentials|EAUTH|App Password/i.test(combinedDiagnosis)) {
-      publicError =
-        'Gmail SMTP authentication failed (535). Please verify GMAIL_USER and set a valid 16-character Google App Password in GMAIL_APP_PASSWORD.';
-    } else if (/ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|ESOCKET|EHOSTUNREACH/i.test(combinedDiagnosis)) {
-      publicError =
-        'Unable to connect to Gmail SMTP server (smtp.gmail.com:465). Please check SMTP host, port, and secure settings.';
-    }
 
     return {
       ok: false,
       deliveredVia: 'SMTP Error',
-      error: publicError,
+      error: classified.publicError,
     };
   }
 }
