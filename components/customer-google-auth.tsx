@@ -3,24 +3,43 @@
 import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { OAUTH_NEXT_COOKIE, sanitizeCustomerRedirect } from '@/lib/google-oauth';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 
-function sanitizeCustomerNextPath(target?: string): string {
-  if (!target || typeof target !== 'string') return '/';
-  const trimmed = target.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return '/';
-  const lower = trimmed.toLowerCase();
-  if (
-    lower.startsWith('/admin') ||
-    lower.startsWith('/dealer') ||
-    lower.startsWith('/api') ||
-    lower.startsWith('/customer/callback') ||
-    lower.startsWith('/auth/callback')
-  ) {
-    return '/';
+function resolveClientOAuthOrigin(): string {
+  if (typeof window !== 'undefined') {
+    const { hostname, origin } = window.location;
+    const isLocalHost =
+      hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+    if (isLocalHost) {
+      return origin;
+    }
+
+    const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
+    if (envUrl) {
+      try {
+        const parsed = new URL(envUrl);
+        const envIsLocal =
+          parsed.hostname === 'localhost' ||
+          parsed.hostname === '127.0.0.1' ||
+          parsed.hostname === '::1';
+        if (!envIsLocal && parsed.protocol === 'https:') {
+          return parsed.origin;
+        }
+      } catch {
+        // ignore invalid env URL and use browser origin
+      }
+    }
+
+    return origin;
   }
-  return trimmed;
+
+  const fallbackEnv = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
+  if (fallbackEnv && !fallbackEnv.includes('localhost')) {
+    return fallbackEnv;
+  }
+  return 'https://dealerconnectai.vercel.app';
 }
 
 function GoogleIcon({ className }: { className?: string }) {
@@ -63,7 +82,7 @@ export function CustomerGoogleAuthButton({
 }: CustomerGoogleAuthButtonProps) {
   const [startingOAuth, setStartingOAuth] = useState(false);
 
-  const safeRedirect = useMemo(() => sanitizeCustomerNextPath(redirectTo), [redirectTo]);
+  const safeRedirect = useMemo(() => sanitizeCustomerRedirect(redirectTo, '/'), [redirectTo]);
 
   const handleContinueWithGoogle = async () => {
     if (startingOAuth || disabled) return;
@@ -80,9 +99,14 @@ export function CustomerGoogleAuthButton({
 
     try {
       const supabase = createSupabaseBrowserClient();
-      const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+      const appOrigin = resolveClientOAuthOrigin();
+      const callbackUrl = `${appOrigin}/auth/callback`;
+
+      // Persist intended in-app destination in cookie so redirectTo stays exact and clean for Supabase Redirect URL matching
+      const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
+      document.cookie = `${OAUTH_NEXT_COOKIE}=${encodeURIComponent(
         safeRedirect
-      )}`;
+      )}; Path=/; Max-Age=600; SameSite=Lax${isHttps ? '; Secure' : ''}`;
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',

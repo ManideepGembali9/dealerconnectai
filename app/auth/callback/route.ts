@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getSafeRequestOrigin, sanitizeCustomerRedirect } from '@/lib/google-oauth';
+import {
+  OAUTH_NEXT_COOKIE,
+  resolveOAuthOrigin,
+  sanitizeCustomerRedirect,
+} from '@/lib/google-oauth';
+import { extractCookieValue } from '@/lib/otp-store';
 import { PORTAL_COOKIE_NAMES, signPortalSession } from '@/lib/session-token';
 import {
   createSupabaseRouteClient,
@@ -13,13 +18,21 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
 };
 
+function clearOAuthNextCookie(res: NextResponse) {
+  res.cookies.set(OAUTH_NEXT_COOKIE, '', {
+    path: '/',
+    maxAge: 0,
+  });
+  return res;
+}
+
 function redirectToCustomerLoginError(origin: string, code: string, detail?: string): NextResponse {
   const errUrl = new URL('/customer/login', origin);
   errUrl.searchParams.set('error', code);
   if (detail) {
     errUrl.searchParams.set('error_description', detail);
   }
-  return NextResponse.redirect(errUrl, { headers: NO_STORE_HEADERS });
+  return clearOAuthNextCookie(NextResponse.redirect(errUrl, { headers: NO_STORE_HEADERS }));
 }
 
 /**
@@ -30,7 +43,7 @@ function redirectToCustomerLoginError(origin: string, code: string, detail?: str
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const origin = getSafeRequestOrigin(request);
+  const origin = resolveOAuthOrigin(request);
 
   const oauthError = url.searchParams.get('error');
   const oauthErrorDesc = url.searchParams.get('error_description') || undefined;
@@ -40,14 +53,15 @@ export async function GET(request: Request) {
   }
 
   const code = url.searchParams.get('code');
-  const safeNext = sanitizeCustomerRedirect(url.searchParams.get('next'), '/');
+  const cookieNext = extractCookieValue(request.headers.get('cookie'), OAUTH_NEXT_COOKIE);
+  const safeNext = sanitizeCustomerRedirect(url.searchParams.get('next') || cookieNext, '/');
 
   if (!code) {
     const fallbackUrl = new URL('/customer/callback', origin);
     if (safeNext && safeNext !== '/') {
       fallbackUrl.searchParams.set('next', safeNext);
     }
-    return NextResponse.redirect(fallbackUrl, { headers: NO_STORE_HEADERS });
+    return clearOAuthNextCookie(NextResponse.redirect(fallbackUrl, { headers: NO_STORE_HEADERS }));
   }
 
   const { supabase, applyCookies } = await createSupabaseRouteClient();
@@ -101,11 +115,11 @@ export async function GET(request: Request) {
     response.cookies.set(PORTAL_COOKIE_NAMES.customer, customerToken, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: origin.startsWith('https://') || process.env.NODE_ENV === 'production',
       path: '/',
       maxAge: 14 * 24 * 60 * 60,
     });
-    return applyCookies(response);
+    return clearOAuthNextCookie(applyCookies(response));
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : undefined;
     if (msg?.includes('role')) {

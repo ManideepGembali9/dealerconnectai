@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getSafeRequestOrigin, sanitizeCustomerRedirect } from '@/lib/google-oauth';
+import {
+  OAUTH_NEXT_COOKIE,
+  resolveOAuthOrigin,
+  sanitizeCustomerRedirect,
+} from '@/lib/google-oauth';
 import { createSupabaseRouteClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -9,9 +13,14 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, private',
 };
 
+/**
+ * Initiates Customer-Only Supabase Google OAuth flow.
+ * Resolves origin dynamically from `NEXT_PUBLIC_APP_URL` / request host,
+ * uses clean `/auth/callback` without query-string mismatches, and never simulates accounts.
+ */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const origin = getSafeRequestOrigin(request);
+  const origin = resolveOAuthOrigin(request);
   const safeNext = sanitizeCustomerRedirect(url.searchParams.get('next'), '/');
   const wantsJson =
     url.searchParams.get('format') === 'json' ||
@@ -30,7 +39,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(errUrl, { headers: NO_STORE_HEADERS });
   }
 
-  const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+  const redirectTo = `${origin}/auth/callback`;
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -54,13 +63,25 @@ export async function GET(request: Request) {
     return NextResponse.redirect(errUrl, { headers: NO_STORE_HEADERS });
   }
 
+  const attachNextCookie = (res: NextResponse) => {
+    res.cookies.set(OAUTH_NEXT_COOKIE, safeNext, {
+      httpOnly: false,
+      sameSite: 'lax',
+      secure: origin.startsWith('https://'),
+      path: '/',
+      maxAge: 600,
+    });
+    return applyCookies(res);
+  };
+
   if (wantsJson) {
-    return applyCookies(
+    return attachNextCookie(
       NextResponse.json(
         {
           mode: 'oauth',
           portal: 'customer',
           authUrl: data.url,
+          redirectTo,
           nextPath: safeNext,
         },
         { headers: NO_STORE_HEADERS }
@@ -68,5 +89,5 @@ export async function GET(request: Request) {
     );
   }
 
-  return applyCookies(NextResponse.redirect(data.url, { headers: NO_STORE_HEADERS }));
+  return attachNextCookie(NextResponse.redirect(data.url, { headers: NO_STORE_HEADERS }));
 }

@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import type { User } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
+import { resolveOAuthOrigin } from '@/lib/google-oauth';
 
 type PortalRole = 'customer' | 'dealer' | 'admin';
 
@@ -144,11 +145,13 @@ export async function middleware(request: NextRequest) {
 
   // Server-side route protection for non-API page navigations
   if (!pathname.startsWith('/api/')) {
+    const requestOrigin = resolveOAuthOrigin(request);
+
     if (pathname === '/admin' || (pathname.startsWith('/admin/') && !pathname.startsWith('/admin/login'))) {
       const adminCookie = request.cookies.get(PORTAL_COOKIE_NAMES.admin)?.value;
       const verifiedAdmin = await verifyPortalCookieEdge(adminCookie, 'admin');
       if (!verifiedAdmin) {
-        const loginUrl = new URL('/admin/login', request.url);
+        const loginUrl = new URL('/admin/login', requestOrigin);
         const redirectRes = NextResponse.redirect(loginUrl);
         redirectRes.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         return redirectRes;
@@ -157,7 +160,7 @@ export async function middleware(request: NextRequest) {
       const dealerCookie = request.cookies.get(PORTAL_COOKIE_NAMES.dealer)?.value;
       const verifiedDealer = await verifyPortalCookieEdge(dealerCookie, 'dealer');
       if (!verifiedDealer) {
-        const loginUrl = new URL('/dealer/login', request.url);
+        const loginUrl = new URL('/dealer/login', requestOrigin);
         const redirectRes = NextResponse.redirect(loginUrl);
         redirectRes.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         return redirectRes;
@@ -169,7 +172,7 @@ export async function middleware(request: NextRequest) {
         customerAllowed = Boolean(await verifyPortalCookieEdge(custCookie, 'customer'));
       }
       if (!customerAllowed) {
-        const loginUrl = new URL('/customer/login', request.url);
+        const loginUrl = new URL('/customer/login', requestOrigin);
         loginUrl.searchParams.set('redirect', `${pathname}${search}`);
         const redirectRes = NextResponse.redirect(loginUrl);
         redirectRes.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
