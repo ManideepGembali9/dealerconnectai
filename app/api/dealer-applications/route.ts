@@ -14,29 +14,53 @@ export const runtime = 'nodejs';
 
 export async function GET(request: Request) {
   const auth = await getResolvedPortalAuth(request);
-  if (!auth.admin && !auth.customer) {
-    return unauthorizedResponse('Authentication required', 401);
-  }
-
+  const { searchParams } = new URL(request.url);
+  const lookupEmail = searchParams.get('email')?.trim().toLowerCase() || '';
   const db = getServerDb();
+
   if (auth.admin) {
     return NextResponse.json({ applications: db.dealerApplications });
   }
 
-  const custId = auth.customer!.sub;
-  const custEmail = auth.customer!.email.toLowerCase();
-  const mine = db.dealerApplications.filter(
-    (a) => a.customer_id === custId || a.email.toLowerCase() === custEmail
-  );
-  return NextResponse.json({ applications: mine });
+  // Independent dealer status lookup by email for the Dealer Login screen
+  // Returns only minimal non-PII status metadata without requiring customer login.
+  if (lookupEmail) {
+    const matched = db.dealerApplications.find(
+      (a) => a.email.toLowerCase() === lookupEmail
+    );
+    return NextResponse.json({
+      applications: [],
+      applicationStatus: matched
+        ? {
+            id: matched.id,
+            shop_name: matched.shop_name,
+            status: matched.status,
+            rejection_reason: matched.rejection_reason ?? null,
+          }
+        : null,
+    });
+  }
+
+  if (auth.customer) {
+    const custId = auth.customer.sub;
+    const custEmail = auth.customer.email.toLowerCase();
+    const mine = db.dealerApplications.filter(
+      (a) =>
+        (a.customer_id &&
+          a.customer_id !== 'dealer-application' &&
+          a.customer_id !== 'cust-default' &&
+          a.customer_id === custId) ||
+        a.email.toLowerCase() === custEmail
+    );
+    return NextResponse.json({ applications: mine });
+  }
+
+  return unauthorizedResponse('Authentication required', 401);
 }
 
 export async function POST(request: Request) {
   try {
     const auth = await getResolvedPortalAuth(request);
-    if (!auth.customer && !auth.admin) {
-      return unauthorizedResponse('Customer login required to submit a dealer application.', 401);
-    }
     const body = await request.json();
 
     const shopName = typeof body?.shop_name === 'string' ? body.shop_name.trim() : '';
@@ -52,16 +76,59 @@ export async function POST(request: Request) {
       );
     }
 
-    const customerId = auth.customer?.sub || (typeof body?.customer_id === 'string' ? body.customer_id : 'cust-default');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json(
+        { error: 'Please enter a valid business email address.' },
+        { status: 400 }
+      );
+    }
+
+    if (!rawPassword || rawPassword.length < 6) {
+      return NextResponse.json(
+        { error: 'Please create a Dealer password of at least 6 characters.' },
+        { status: 400 }
+      );
+    }
+
+    // Dealer registration is completely independent of Customer authentication.
+    const customerId = 'dealer-application';
     const nowIso = new Date().toISOString();
     const appId =
       (typeof body?.id === 'string' && body.id.trim()) ||
       `APP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     const result = mutateServerDb((state, emit) => {
+      const existingApprovedDealer = state.dealers.find(
+        (d) => d.email.toLowerCase() === email && d.status === 'approved'
+      );
+      if (existingApprovedDealer && !auth.admin) {
+        return {
+          error:
+            'An approved dealership is already registered with this email. Please sign in at the Dealer Portal.',
+          status: 409 as const,
+        };
+      }
+
       const existingIdx = state.dealerApplications.findIndex(
         (a) => a.id === appId || a.email.toLowerCase() === email
       );
+      if (existingIdx >= 0 && !auth.admin) {
+        const existingApp = state.dealerApplications[existingIdx];
+        if (existingApp.status === 'pending' || existingApp.status === 'under_review') {
+          return {
+            error: `Application ${existingApp.id} for this email is already ${existingApp.status.replace('_', ' ')} and awaiting Admin approval.`,
+            status: 409 as const,
+          };
+        }
+        if (existingApp.status === 'approved') {
+          return {
+            error:
+              'This email is already approved as a Dealer account. Please sign in at the Dealer Portal.',
+            status: 409 as const,
+          };
+        }
+      }
+
       const app: DealerApplication = {
         id: existingIdx >= 0 ? state.dealerApplications[existingIdx].id : appId,
         customer_id: customerId,
@@ -108,14 +175,12 @@ export async function POST(request: Request) {
         state.dealerApplications = [app, ...state.dealerApplications];
       }
 
-      if (rawPassword) {
-        state.dealerCredentials[email] = {
-          dealerId: `dealer-${app.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-          email,
-          password: hashPassword(rawPassword),
-          status: 'pending',
-        };
-      }
+      state.dealerCredentials[email] = {
+        dealerId: `dealer-${app.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        email,
+        password: hashPassword(rawPassword),
+        status: 'pending',
+      };
 
       createNotificationInState(state, {
         recipientId: 'admin',
@@ -128,24 +193,10 @@ export async function POST(request: Request) {
         dealerName: shopName,
       });
 
-      if (customerId) {
-        createNotificationInState(state, {
-          recipientId: customerId,
-          recipientRole: 'customer',
-          type: 'dealer_application',
-          title: `Dealer Application Received (${app.id})`,
-          message: `${shopName} is pending Admin verification. After approval, log in via the Dealer Portal.`,
-          relatedRecordId: app.id,
-          linkUrl: '/profile',
-          dealerName: shopName,
-        });
-      }
-
       emit({
         topic: 'dealer_applications',
         action: existingIdx >= 0 ? 'updated' : 'created',
         recordId: app.id,
-        customerId,
         customerEmail: email,
       });
       emit({
@@ -154,19 +205,13 @@ export async function POST(request: Request) {
         recordId: app.id,
         recipientRole: 'admin',
       });
-      if (customerId) {
-        emit({
-          topic: 'notifications',
-          action: 'created',
-          recordId: app.id,
-          customerId,
-          customerEmail: email,
-          recipientRole: 'customer',
-        });
-      }
 
       return { application: app };
     });
+
+    if ('error' in result) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
 
     return NextResponse.json({ application: result.application }, { status: 201 });
   } catch (err: unknown) {
@@ -281,7 +326,12 @@ export async function PATCH(request: Request) {
           details: { applicationId: app.id },
         });
 
-        if (app.customer_id) {
+        const hasLinkedCustomer = Boolean(
+          app.customer_id &&
+            app.customer_id !== 'dealer-application' &&
+            app.customer_id !== 'cust-default'
+        );
+        if (hasLinkedCustomer) {
           createNotificationInState(state, {
             recipientId: app.customer_id,
             recipientRole: 'customer',
@@ -309,13 +359,13 @@ export async function PATCH(request: Request) {
           topic: 'dealer_applications',
           action: 'status_changed',
           recordId: app.id,
-          customerId: app.customer_id,
+          customerId: hasLinkedCustomer ? app.customer_id : undefined,
           customerEmail: emailKey,
           dealerId: newDealer.id,
         });
         emit({ topic: 'dealers', action: 'created', recordId: newDealer.id, dealerId: newDealer.id });
         emit({ topic: 'moderation_logs', action: 'created', recordId: newDealer.id });
-        if (app.customer_id) {
+        if (hasLinkedCustomer) {
           emit({
             topic: 'notifications',
             action: 'created',
@@ -355,7 +405,12 @@ export async function PATCH(request: Request) {
           reason,
         });
 
-        if (app.customer_id) {
+        const hasLinkedCustomer = Boolean(
+          app.customer_id &&
+            app.customer_id !== 'dealer-application' &&
+            app.customer_id !== 'cust-default'
+        );
+        if (hasLinkedCustomer) {
           createNotificationInState(state, {
             recipientId: app.customer_id,
             recipientRole: 'customer',
@@ -383,7 +438,7 @@ export async function PATCH(request: Request) {
           topic: 'dealer_applications',
           action: 'status_changed',
           recordId: app.id,
-          customerId: app.customer_id,
+          customerId: hasLinkedCustomer ? app.customer_id : undefined,
           customerEmail: emailKey,
         });
         emit({ topic: 'moderation_logs', action: 'created', recordId: app.id });

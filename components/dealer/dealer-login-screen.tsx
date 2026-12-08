@@ -14,7 +14,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/lib/auth';
-import { getDbDealerApplications } from '@/lib/firebase-db';
 import {
   AlertCircle,
   ArrowRight,
@@ -93,25 +92,40 @@ export function DealerLoginScreen({ onLoginSuccess, initialTab = 'signin' }: Dea
     try {
       const { error: signInError } = await signIn(cleanEmail, password, 'dealer');
       if (signInError) {
-        // If not found as active dealer, check if an application exists
-        const apps = await getDbDealerApplications();
-        const existingApp = apps.find((a) => a.email.toLowerCase() === cleanEmail);
+        // Check independent dealer application status by email without requiring customer login
+        try {
+          const statusRes = await fetch(
+            `/api/dealer-applications?email=${encodeURIComponent(cleanEmail)}`,
+            { cache: 'no-store' }
+          );
+          if (statusRes.ok) {
+            const statusData = await statusRes.json();
+            const existingApp = statusData?.applicationStatus as {
+              id: string;
+              shop_name: string;
+              status: string;
+              rejection_reason?: string | null;
+            } | null;
 
-        if (existingApp) {
-          if (existingApp.status === 'pending' || existingApp.status === 'under_review') {
-            setError(
-              `Application ${existingApp.id} for "${existingApp.shop_name}" is currently ${existingApp.status === 'under_review' ? 'under review' : 'pending admin approval'}. You will receive SMS & email notifications once approved.`
-            );
-            setSubmitting(false);
-            return;
+            if (existingApp) {
+              if (existingApp.status === 'pending' || existingApp.status === 'under_review') {
+                setError(
+                  `Application ${existingApp.id} for "${existingApp.shop_name}" is currently ${existingApp.status === 'under_review' ? 'under review' : 'pending admin approval'}. Once approved, you can sign in here.`
+                );
+                setSubmitting(false);
+                return;
+              }
+              if (existingApp.status === 'rejected') {
+                setError(
+                  `Application ${existingApp.id} was not approved.${existingApp.rejection_reason ? ` Reason: ${existingApp.rejection_reason}` : ''} You may submit a new application.`
+                );
+                setSubmitting(false);
+                return;
+              }
+            }
           }
-          if (existingApp.status === 'rejected') {
-            setError(
-              `Application ${existingApp.id} was not approved.${existingApp.rejection_reason ? ` Reason: ${existingApp.rejection_reason}` : ''} You may submit a new application.`
-            );
-            setSubmitting(false);
-            return;
-          }
+        } catch {
+          // fall back to signIn error message below
         }
 
         setError(signInError);

@@ -71,17 +71,10 @@ type AuthContextType = {
   signIn: (
     email: string,
     password: string,
-    portal: UserRole,
-    opts?: { otp?: string }
+    portal: UserRole
   ) => Promise<{
     error: string | null;
-    otpRequired?: boolean;
-    maskedDestination?: string;
-    deliveredVia?: string;
   }>;
-  resendAdminOtp: (
-    email: string
-  ) => Promise<{ error: string | null; maskedDestination?: string; deliveredVia?: string }>;
   signOut: (portal: UserRole) => Promise<void>;
   signUpCustomer: (
     email: string,
@@ -141,7 +134,7 @@ async function syncServerSessionCookie(
     }
     return { ok: true, data };
   } catch {
-    return { ok: true };
+    return { ok: false, error: 'Unable to reach authentication server. Please try again.' };
   }
 }
 
@@ -413,35 +406,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       email: string,
       password: string,
-      requestedRole: UserRole,
-      opts?: { otp?: string }
+      requestedRole: UserRole
     ): Promise<{
       error: string | null;
-      otpRequired?: boolean;
-      maskedDestination?: string;
-      deliveredVia?: string;
     }> => {
       try {
         const lowerEmail = email.toLowerCase().trim();
 
-        // 1. ADMIN PORTAL 3-STEP LOGIN (Email + Password + Non-Expiring OTP validated server-side)
+        // 1. ADMIN PORTAL LOGIN (Email + Password validated server-side against ADMIN_GMAIL)
         if (requestedRole === 'admin') {
           const srv = await syncServerSessionCookie('admin', {
             email: lowerEmail,
             password,
-            step: opts?.otp ? 'verify_otp' : 'request_otp',
-            ...(opts?.otp ? { otp: opts.otp.trim() } : {}),
           });
           if (!srv.ok) {
             return { error: srv.error || 'Admin verification failed.' };
-          }
-          if (srv.data?.otpRequired) {
-            return {
-              error: null,
-              otpRequired: true,
-              maskedDestination: srv.data.maskedDestination,
-              deliveredVia: srv.data.deliveredVia,
-            };
           }
 
           const nextAdmin = persistAdminSession(lowerEmail);
@@ -615,30 +594,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const resendAdminOtp = useCallback(
-    async (
-      email: string
-    ): Promise<{ error: string | null; maskedDestination?: string; deliveredVia?: string }> => {
-      try {
-        const srv = await syncServerSessionCookie('admin', {
-          email: email.trim().toLowerCase(),
-          step: 'resend_otp',
-        });
-        if (!srv.ok) {
-          return { error: srv.error || 'Failed to resend Admin OTP.' };
-        }
-        return {
-          error: null,
-          maskedDestination: srv.data?.maskedDestination,
-          deliveredVia: srv.data?.deliveredVia,
-        };
-      } catch (err: unknown) {
-        return { error: err instanceof Error ? err.message : 'Failed to resend Admin OTP.' };
-      }
-    },
-    []
-  );
-
   const sendOtp = useCallback(
     async (
       identifier: string,
@@ -771,7 +726,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         adminAuthenticated: Boolean(admin),
         loading,
         signIn,
-        resendAdminOtp,
         signOut,
         signUpCustomer,
         signInWithGoogle,

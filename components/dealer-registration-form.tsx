@@ -52,7 +52,7 @@ type Props = {
 };
 
 export function DealerRegistrationForm({
-  customerId = 'cust-default',
+  customerId = 'dealer-application',
   customerName = '',
   customerEmail = '',
   customerPhone = '',
@@ -227,6 +227,10 @@ export function DealerRegistrationForm({
       setErrorMessage('Please enter a valid email address.');
       return;
     }
+    if (!formData.dealer_password.trim() || formData.dealer_password.trim().length < 6) {
+      setErrorMessage('Please create a Dealer App password of at least 6 characters.');
+      return;
+    }
     if (!formData.shop_name.trim()) {
       setErrorMessage('Please enter your Shop / Dealership Name.');
       return;
@@ -258,7 +262,7 @@ export function DealerRegistrationForm({
         phone: formData.phone.trim(),
         email: formData.email.toLowerCase().trim(),
         alt_phone: formData.alt_phone?.trim() || null,
-        dealer_password: formData.dealer_password.trim() || 'dealer123',
+        dealer_password: formData.dealer_password.trim(),
 
         shop_name: formData.shop_name.trim(),
         category_id: formData.category_id || null,
@@ -348,7 +352,7 @@ export function DealerRegistrationForm({
         <div className="rounded-xl border border-border bg-card p-3 text-left flex items-start gap-2.5 text-xs text-muted-foreground">
           <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
           <span>
-            You can monitor this application anytime under <strong>My Profile &rarr; My Dealer Application</strong>. Once approved, the separate <strong>Dealer App</strong> will unlock.
+            Once reviewed and approved by our Admin team, sign in to the <strong>Dealer Portal</strong> with your registered business email and password.
           </span>
         </div>
 
@@ -358,7 +362,7 @@ export function DealerRegistrationForm({
             onClick={() => onCancel && onCancel()}
             className="w-full h-11 font-bold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs sm:text-sm"
           >
-            Back to Customer App
+            Back to Dealer Sign In
           </Button>
         </div>
       </div>

@@ -1115,7 +1115,12 @@ export async function saveDbDealerApplication(application: DealerApplication): P
 
   let list = getLocal<DealerApplication[]>(KEY_DEALER_APPLICATIONS, INITIAL_DEALER_APPLICATIONS);
   const idx = list.findIndex(
-    (a) => a.id === saved!.id || (saved!.customer_id && a.customer_id === saved!.customer_id)
+    (a) =>
+      a.id === saved!.id ||
+      (saved!.customer_id &&
+        saved!.customer_id !== 'dealer-application' &&
+        saved!.customer_id !== 'cust-default' &&
+        a.customer_id === saved!.customer_id)
   );
   if (idx >= 0) {
     list[idx] = saved;
