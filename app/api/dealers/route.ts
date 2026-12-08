@@ -8,7 +8,11 @@ import {
 } from '@/lib/server-db';
 import type { Dealer } from '@/lib/types';
 import { hashPassword } from '@/lib/password';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import {
+  createSupabaseAdminClient,
+  findSupabaseAuthUserByEmail,
+  getSupabaseUserRoles,
+} from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -19,13 +23,97 @@ export async function GET(request: Request) {
   const scope = searchParams.get('scope');
   const db = getServerDb();
 
+  if (scope === 'admin' && !auth.admin) {
+    return unauthorizedResponse('Admin authorization required', 403);
+  }
+
+  const byEmail = new Map<string, Dealer>();
+  for (const d of db.dealers) {
+    byEmail.set(d.email.toLowerCase(), d);
+  }
+
+  const adminDb = createSupabaseAdminClient();
+  if (adminDb) {
+    const query =
+      auth.admin && scope === 'admin'
+        ? adminDb.from('dealers').select('*').order('created_at', { ascending: false }).limit(300)
+        : adminDb
+            .from('dealers')
+            .select('*')
+            .eq('status', 'approved')
+            .order('created_at', { ascending: false })
+            .limit(300);
+
+    const { data: supaRows } = await query;
+    if (Array.isArray(supaRows)) {
+      for (const row of supaRows) {
+        const r = row as Record<string, unknown>;
+        const emailKey = String(r.email || '').toLowerCase();
+        if (!emailKey) continue;
+        const prefs =
+          r.preferences && typeof r.preferences === 'object'
+            ? (r.preferences as Record<string, unknown>)
+            : {};
+        const existing = byEmail.get(emailKey);
+        byEmail.set(emailKey, {
+          ...(existing || {}),
+          id: String(r.id),
+          shop_name: String(r.shop_name || existing?.shop_name || ''),
+          description:
+            typeof prefs.description === 'string'
+              ? prefs.description
+              : existing?.description ?? null,
+          owner_name: String(r.owner_name || existing?.owner_name || ''),
+          email: emailKey,
+          phone: String(r.phone || existing?.phone || ''),
+          whatsapp: typeof r.whatsapp === 'string' ? r.whatsapp : existing?.whatsapp ?? null,
+          address: String(r.address || existing?.address || ''),
+          village: typeof r.village === 'string' ? r.village : existing?.village ?? null,
+          city: String(r.city || existing?.city || ''),
+          district: typeof r.district === 'string' ? r.district : existing?.district || 'Konaseema',
+          state: typeof r.state === 'string' ? r.state : existing?.state || 'Andhra Pradesh',
+          pin_code: String(r.pin_code || existing?.pin_code || ''),
+          gst_number:
+            typeof r.gst_number === 'string' ? r.gst_number : existing?.gst_number ?? null,
+          logo_url: typeof r.logo_url === 'string' ? r.logo_url : existing?.logo_url ?? null,
+          banner_url: typeof r.banner_url === 'string' ? r.banner_url : existing?.banner_url ?? null,
+          map_lat: typeof r.map_lat === 'number' ? r.map_lat : existing?.map_lat ?? 16.5787,
+          map_lng: typeof r.map_lng === 'number' ? r.map_lng : existing?.map_lng ?? 82.0061,
+          working_hours: (r.working_hours as Dealer['working_hours']) ||
+            existing?.working_hours || { mon_sat: '09:00 AM - 09:00 PM', sun: '10:00 AM - 02:00 PM' },
+          rating: Number(r.rating) || existing?.rating || 0,
+          rating_count: Number(r.rating_count) || existing?.rating_count || 0,
+          status: (r.status as Dealer['status']) || existing?.status || 'pending',
+          auth_user_id:
+            typeof r.user_id === 'string'
+              ? r.user_id
+              : existing?.auth_user_id || `user-${String(r.id)}`,
+          business_category_id:
+            typeof r.business_category_id === 'string'
+              ? r.business_category_id
+              : existing?.business_category_id ?? null,
+          delivery_available: r.delivery_available !== false,
+          pickup_available: r.pickup_available !== false,
+          home_delivery_radius_km: Number(r.home_delivery_radius_km) || 10,
+          product_count: Number(r.product_count) || existing?.product_count || 0,
+          view_count: Number(r.view_count) || existing?.view_count || 0,
+          preferences: prefs,
+          created_at: String(r.created_at || existing?.created_at || new Date().toISOString()),
+          updated_at: String(r.approved_at || r.created_at || new Date().toISOString()),
+          approved_at:
+            typeof r.approved_at === 'string' ? r.approved_at : existing?.approved_at ?? null,
+        });
+      }
+    }
+  }
+
+  const allDealers = Array.from(byEmail.values());
   if (scope === 'admin' || auth.admin) {
-    if (!auth.admin) return unauthorizedResponse('Admin authorization required', 403);
-    return NextResponse.json({ dealers: db.dealers });
+    return NextResponse.json({ dealers: allDealers });
   }
 
   return NextResponse.json({
-    dealers: db.dealers.filter(
+    dealers: allDealers.filter(
       (d) => d.status === 'approved' || (auth.dealer && d.id === auth.dealer.dealerId)
     ),
   });
@@ -228,6 +316,23 @@ export async function PATCH(request: Request) {
     ) {
       const adminDb = createSupabaseAdminClient();
       if (adminDb) {
+        let resolvedUserId: string | undefined;
+        if (auth.admin && body?.status === 'approved') {
+          const authLookup = await findSupabaseAuthUserByEmail(
+            adminDb,
+            result.dealer.email.toLowerCase()
+          );
+          if (authLookup.user) {
+            const roles = await getSupabaseUserRoles(adminDb, authLookup.user.id);
+            if (!roles.includes('admin')) {
+              await adminDb
+                .from('user_roles')
+                .insert({ user_id: authLookup.user.id, role: 'dealer' });
+              resolvedUserId = authLookup.user.id;
+            }
+          }
+        }
+
         await adminDb
           .from('dealers')
           .update({
@@ -248,6 +353,15 @@ export async function PATCH(request: Request) {
             pickup_available: result.dealer.pickup_available,
             home_delivery_radius_km: result.dealer.home_delivery_radius_km,
             preferences: result.dealer.preferences || {},
+            ...(auth.admin && body?.status
+              ? {
+                  status: result.dealer.status,
+                  ...(resolvedUserId ? { user_id: resolvedUserId } : {}),
+                  ...(result.dealer.status === 'approved'
+                    ? { approved_at: new Date().toISOString() }
+                    : {}),
+                }
+              : {}),
           })
           .eq('id', result.dealer.id);
       }

@@ -4,9 +4,12 @@ import {
   verifyPortalSession,
   type PortalSessionPayload,
 } from './session-token';
-import { getServerDb, type RealtimeEvent } from './server-db';
+import { getServerDb, mutateServerDb, type RealtimeEvent } from './server-db';
+import { createSupabaseAdminClient, getSupabaseUserRoles } from './supabase/admin';
 import { createSupabaseServerClient, getSupabaseServerEnv } from './supabase/server';
 import type { Dealer } from './types';
+
+export { getAllowedAdminEmails } from './session-token';
 
 export type PortalAuthContext = {
   customer: PortalSessionPayload | null;
@@ -55,9 +58,89 @@ export async function getResolvedPortalAuth(
   }
 
   try {
+    let { customer, dealer, dealerRecord } = base;
+    const cookieHeader = request?.headers?.get('cookie') ?? null;
+    const dealerRaw = verifyPortalSession(extractPortalCookie(cookieHeader, 'dealer'), 'dealer');
+
+    // On serverless cold starts, hydrate approved dealer session from Supabase DB if not yet in local state
+    if (!dealerRecord && dealerRaw && dealerRaw.email) {
+      const supabaseAdmin = createSupabaseAdminClient();
+      if (supabaseAdmin) {
+        const cleanDealerEmail = dealerRaw.email.trim().toLowerCase();
+        const { data: supaDealer } = await supabaseAdmin
+          .from('dealers')
+          .select('*')
+          .eq('email', cleanDealerEmail)
+          .limit(1)
+          .maybeSingle();
+
+        if (supaDealer && supaDealer.status === 'approved') {
+          let roleAllowed = true;
+          if (supaDealer.user_id) {
+            const roles = await getSupabaseUserRoles(supabaseAdmin, supaDealer.user_id);
+            roleAllowed = !roles.includes('admin') && roles.includes('dealer');
+          }
+
+          if (roleAllowed) {
+            const prefs =
+              supaDealer.preferences && typeof supaDealer.preferences === 'object'
+                ? (supaDealer.preferences as Record<string, unknown>)
+                : {};
+            const hydrated: Dealer = {
+              id: supaDealer.id,
+              shop_name: supaDealer.shop_name,
+              description: typeof prefs.description === 'string' ? prefs.description : null,
+              owner_name: supaDealer.owner_name,
+              email: supaDealer.email,
+              phone: supaDealer.phone,
+              whatsapp: supaDealer.whatsapp ?? supaDealer.phone,
+              address: supaDealer.address,
+              village: supaDealer.village ?? null,
+              city: supaDealer.city,
+              district: supaDealer.district || 'Konaseema',
+              state: supaDealer.state || 'Andhra Pradesh',
+              pin_code: supaDealer.pin_code,
+              gst_number: supaDealer.gst_number ?? null,
+              logo_url: supaDealer.logo_url ?? null,
+              banner_url: supaDealer.banner_url ?? null,
+              map_lat: supaDealer.map_lat ?? null,
+              map_lng: supaDealer.map_lng ?? null,
+              working_hours: supaDealer.working_hours || { mon_sat: '09:00 AM - 09:00 PM', sun: '10:00 AM - 02:00 PM' },
+              rating: Number(supaDealer.rating) || 0,
+              rating_count: Number(supaDealer.rating_count) || 0,
+              status: 'approved',
+              auth_user_id: supaDealer.user_id || supaDealer.id,
+              business_category_id: supaDealer.business_category_id ?? null,
+              delivery_available: supaDealer.delivery_available ?? true,
+              pickup_available: supaDealer.pickup_available ?? true,
+              home_delivery_radius_km: Number(supaDealer.home_delivery_radius_km) || 10,
+              product_count: Number(supaDealer.product_count) || 0,
+              view_count: Number(supaDealer.view_count) || 0,
+              preferences: prefs,
+              created_at: supaDealer.created_at || new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              approved_at: supaDealer.approved_at ?? null,
+            };
+            dealer = dealerRaw;
+            dealerRecord = hydrated;
+            mutateServerDb((state) => {
+              const idx = state.dealers.findIndex(
+                (d) => d.id === hydrated.id || d.email.toLowerCase() === cleanDealerEmail
+              );
+              if (idx >= 0) {
+                state.dealers[idx] = { ...state.dealers[idx], ...hydrated, id: hydrated.id };
+              } else {
+                state.dealers = [hydrated, ...state.dealers];
+              }
+            });
+          }
+        }
+      }
+    }
+
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
-      return { ...base, customer: null };
+      return { ...base, dealer, dealerRecord, customer: null };
     }
     const {
       data: { user },
@@ -67,20 +150,24 @@ export async function getResolvedPortalAuth(
     if (error || !user || !user.email) {
       return {
         ...base,
+        dealer,
+        dealerRecord,
         customer: null,
       };
     }
 
     const email = user.email.trim().toLowerCase();
-    const { data: roleRow } = await supabase
+    const { data: roleRows } = await supabase
       .from('user_roles')
       .select('role')
-      .eq('user_id', user.id)
-      .maybeSingle();
+      .eq('user_id', user.id);
 
-    if (roleRow?.role && roleRow.role !== 'customer') {
+    const roles = (roleRows || []).map((r) => String(r.role).toLowerCase());
+    if (roles.includes('admin') || (roles.length > 0 && !roles.includes('customer'))) {
       return {
         ...base,
+        dealer,
+        dealerRecord,
         customer: null,
       };
     }
@@ -88,12 +175,14 @@ export async function getResolvedPortalAuth(
     const nowSec = Math.floor(Date.now() / 1000);
     return {
       ...base,
+      dealer,
+      dealerRecord,
       customer: {
         role: 'customer',
         sub: user.id,
         email,
-        iat: base.customer?.iat || nowSec,
-        exp: base.customer?.exp || nowSec + 14 * 24 * 60 * 60,
+        iat: customer?.iat || nowSec,
+        exp: customer?.exp || nowSec + 14 * 24 * 60 * 60,
       },
     };
   } catch {
@@ -106,24 +195,6 @@ export async function getResolvedPortalAuth(
 
 export function unauthorizedResponse(message = 'Authentication required', status: 401 | 403 = 401) {
   return NextResponse.json({ error: message }, { status });
-}
-
-export function getAllowedAdminEmails(): string[] {
-  const candidates = [
-    process.env.ADMIN_GMAIL,
-    process.env.NEXT_PUBLIC_ADMIN_EMAIL,
-  ]
-    .map((v) => (typeof v === 'string' ? v.trim().replace(/^["']|["']$/g, '') : ''))
-    .filter(Boolean);
-
-  return Array.from(
-    new Set(
-      candidates
-        .flatMap((v) => v.split(','))
-        .map((e) => e.trim().toLowerCase())
-        .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
-    )
-  );
 }
 
 export function canClientReceiveRealtimeEvent(

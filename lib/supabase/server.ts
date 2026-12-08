@@ -146,20 +146,29 @@ export async function syncSupabaseCustomerProfile(
     throw new Error('Authenticated account does not contain an email address.');
   }
 
-  // Ensure user_roles row exists and does not escalate a non-customer user via customer login
-  const { data: existingRoleRow } = await supabase
+  // Ensure user_roles allows existing Customers (even if also approved as Dealer) while isolating Admins and pure Dealers
+  const { data: existingRoleRows, error: roleReadErr } = await supabase
     .from('user_roles')
     .select('role')
-    .eq('user_id', user.id)
-    .maybeSingle();
+    .eq('user_id', user.id);
 
-  if (existingRoleRow && existingRoleRow.role && existingRoleRow.role !== 'customer') {
+  if (roleReadErr) {
+    throw new Error(roleReadErr.message || 'Could not verify customer permissions in Supabase.');
+  }
+
+  const roles = (existingRoleRows || []).map((r) => String(r.role).toLowerCase());
+  if (roles.includes('admin')) {
     throw new Error(
-      `This account is registered under the ${existingRoleRow.role} role and cannot sign in as a Customer.`
+      'This account is registered under the admin role and cannot sign in as a Customer.'
+    );
+  }
+  if (roles.length > 0 && !roles.includes('customer')) {
+    throw new Error(
+      `This account is registered under the ${roles.join(', ')} role and cannot sign in as a Customer.`
     );
   }
 
-  if (!existingRoleRow) {
+  if (!roles.includes('customer')) {
     const { error: roleInsertError } = await supabase
       .from('user_roles')
       .insert({ user_id: user.id, role: 'customer' });

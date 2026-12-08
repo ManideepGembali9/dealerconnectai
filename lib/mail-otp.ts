@@ -17,12 +17,12 @@ export type SmtpEnvStatus = {
   port: number;
   secure: boolean;
   userMasked: string;
-  fromAddress: string;
+  fromMasked: string;
+  envVarsUsed: string[];
   isGmailHost: boolean;
   missingRequired: string[];
   invalidEnvVars: string[];
   warnings: string[];
-  usedLegacyFallback: boolean;
 };
 
 export type SmtpDiagnosticResult = {
@@ -33,7 +33,8 @@ export type SmtpDiagnosticResult = {
   port: number;
   secure: boolean;
   userMasked: string;
-  fromAddress: string;
+  fromMasked: string;
+  envVarsUsed: string[];
   warnings: string[];
   error?: string;
   code?: string;
@@ -194,10 +195,12 @@ type ResolvedSmtpConfig = {
   pass: string;
   fromHeader: string;
   fromAddress: string;
+  userMasked: string;
+  fromMasked: string;
+  envVarsUsed: string[];
   isGmailHost: boolean;
   warnings: string[];
   secrets: string[];
-  usedLegacyFallback: boolean;
 };
 
 function resolveSmtpEnvInputs(): {
@@ -217,7 +220,9 @@ function resolveSmtpEnvInputs(): {
   fromHeader: string;
   fromAddress: string;
   fromFallbackUsed: boolean;
-  usedLegacyFallback: boolean;
+  fromMatchesUser: boolean;
+  envVarsUsed: string[];
+  legacyEnvNamesPresent: string[];
   isGmailHost: boolean;
 } {
   const rawHost = readCleanEnv(process.env.SMTP_HOST);
@@ -269,19 +274,27 @@ function resolveSmtpEnvInputs(): {
     secureWarning = 'Port 587 uses STARTTLS (secure: false); normalized TLS setting.';
   }
 
-  const primaryUser = readCleanEnv(process.env.SMTP_USER);
-  const legacyUser = primaryUser ? '' : readCleanEnv(process.env.GMAIL_USER);
-  const user = (primaryUser || legacyUser).toLowerCase();
+  const user = readCleanEnv(process.env.SMTP_USER).toLowerCase();
   const userInvalid = Boolean(user) && (!EMAIL_PATTERN.test(user) || isPlaceholderValue(user));
 
-  const primaryPass = readCleanEnv(process.env.SMTP_PASSWORD);
-  const legacyPass = primaryPass ? '' : readCleanEnv(process.env.GMAIL_APP_PASSWORD);
-  const passRaw = primaryPass || legacyPass;
+  const passRaw = readCleanEnv(process.env.SMTP_PASSWORD);
   const passInfo = normalizeSmtpPassword(passRaw, isGmailHost);
 
-  const primaryFrom = readCleanEnv(process.env.SMTP_FROM);
-  const legacyFrom = primaryFrom ? '' : readCleanEnv(process.env.EMAIL_FROM);
-  const fromParsed = parseFromHeader(primaryFrom || legacyFrom, user);
+  const rawFrom = readCleanEnv(process.env.SMTP_FROM);
+  const fromParsed = parseFromHeader(rawFrom, user);
+  const fromMatchesUser = !user || !fromParsed.address || fromParsed.address === user;
+
+  const envVarsUsed = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM'];
+  const legacyEnvNamesPresent: string[] = [];
+  if (typeof process.env.GMAIL_USER === 'string' && process.env.GMAIL_USER.trim()) {
+    legacyEnvNamesPresent.push('GMAIL_USER');
+  }
+  if (typeof process.env.GMAIL_APP_PASSWORD === 'string' && process.env.GMAIL_APP_PASSWORD.trim()) {
+    legacyEnvNamesPresent.push('GMAIL_APP_PASSWORD');
+  }
+  if (typeof process.env.EMAIL_FROM === 'string' && process.env.EMAIL_FROM.trim()) {
+    legacyEnvNamesPresent.push('EMAIL_FROM');
+  }
 
   return {
     host,
@@ -300,7 +313,9 @@ function resolveSmtpEnvInputs(): {
     fromHeader: fromParsed.header,
     fromAddress: fromParsed.address,
     fromFallbackUsed: fromParsed.usedFallback,
-    usedLegacyFallback: Boolean(legacyUser || legacyPass || legacyFrom),
+    fromMatchesUser,
+    envVarsUsed,
+    legacyEnvNamesPresent,
     isGmailHost,
   };
 }
@@ -313,12 +328,12 @@ export function inspectSmtpEnvStatus(): SmtpEnvStatus {
       port: 465,
       secure: true,
       userMasked: '',
-      fromAddress: '',
+      fromMasked: '',
+      envVarsUsed: [],
       isGmailHost: false,
       missingRequired: ['SERVER_ONLY'],
       invalidEnvVars: [],
       warnings: [],
-      usedLegacyFallback: false,
     };
   }
 
@@ -357,17 +372,23 @@ export function inspectSmtpEnvStatus(): SmtpEnvStatus {
     }
     if (env.isGmailHost && env.passInfo.invalidGoogleAppPasswordFormat) {
       warnings.push(
-        'SMTP_PASSWORD does not match a 16-letter Google App Password ([a-z]{16}); Gmail may reject it with 534 or 535.'
+        'SMTP_PASSWORD does not match Google 16-letter App Password format ([a-z]{16}); Gmail rejects normal account passwords with 534.'
       );
     }
   }
 
   if (env.fromFallbackUsed && env.user) {
     warnings.push('SMTP_FROM not set or invalid; defaulting sender address to SMTP_USER.');
+  } else if (env.isGmailHost && !env.fromMatchesUser) {
+    warnings.push(
+      'SMTP_FROM address differs from SMTP_USER; ensure Gmail "Send mail as" authorizes that alias or align SMTP_FROM with SMTP_USER.'
+    );
   }
 
-  if (env.usedLegacyFallback) {
-    warnings.push('Using legacy GMAIL_*/EMAIL_FROM env vars; migrate to SMTP_USER, SMTP_PASSWORD, SMTP_FROM.');
+  if (env.legacyEnvNamesPresent.length > 0) {
+    warnings.push(
+      `Obsolete env vars detected (${env.legacyEnvNamesPresent.join(', ')}) — ignored; active SMTP configuration reads SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, SMTP_FROM.`
+    );
   }
 
   const configured =
@@ -382,12 +403,12 @@ export function inspectSmtpEnvStatus(): SmtpEnvStatus {
     port: env.port,
     secure: env.secure,
     userMasked: env.user ? maskEmail(env.user) : '',
-    fromAddress: env.fromAddress,
+    fromMasked: env.fromAddress ? maskEmail(env.fromAddress) : '',
+    envVarsUsed: env.envVarsUsed,
     isGmailHost: env.isGmailHost,
     missingRequired,
     invalidEnvVars,
     warnings,
-    usedLegacyFallback: env.usedLegacyFallback,
   };
 }
 
@@ -417,10 +438,12 @@ function resolveSmtpConfig(): {
       pass: env.passInfo.password,
       fromHeader: env.fromHeader,
       fromAddress: env.fromAddress,
+      userMasked: status.userMasked,
+      fromMasked: status.fromMasked,
+      envVarsUsed: status.envVarsUsed,
       isGmailHost: env.isGmailHost,
       warnings: status.warnings,
       secrets,
-      usedLegacyFallback: env.usedLegacyFallback,
     },
   };
 }
@@ -482,8 +505,8 @@ function classifySmtpError(
       command,
       httpStatus: 502,
       userMessage:
-        'Gmail rejected SMTP authentication (534): Application-specific password required. Enable 2-Step Verification on your Gmail account and configure a Google App Password in SMTP_PASSWORD.',
-      hint: 'Gmail 534-5.7.9 requires a 16-letter App Password generated under Google Account Security with 2-Step Verification enabled.',
+        'Gmail rejected the SMTP credentials (534: Application-specific password required). Ensure 2-Step Verification is enabled on the exact Gmail account in SMTP_USER and configure a newly generated 16-character Google App Password (not your regular Gmail login password) in SMTP_PASSWORD.',
+      hint: 'Gmail 534-5.7.9 occurs when a regular Google password, revoked App Password, or non-App-Password value is supplied while 2-Step Verification requires an App Password.',
       safeMessage,
     };
   }
@@ -566,6 +589,17 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
 
   if (!config) {
     const problems = [...status.missingRequired, ...status.invalidEnvVars];
+    console.error('[AUTH-OTP] SMTP diagnostic failed before connect:', {
+      configured: false,
+      host: status.host,
+      port: status.port,
+      secure: status.secure,
+      userMasked: status.userMasked,
+      fromMasked: status.fromMasked,
+      envVarsUsed: status.envVarsUsed,
+      missingRequired: status.missingRequired,
+      invalidEnvVars: status.invalidEnvVars,
+    });
     return {
       ok: false,
       configured: false,
@@ -574,19 +608,24 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
       port: status.port,
       secure: status.secure,
       userMasked: status.userMasked,
-      fromAddress: status.fromAddress,
+      fromMasked: status.fromMasked,
+      envVarsUsed: status.envVarsUsed,
       warnings: status.warnings,
       code: 'SMTP_ENV_MISSING',
       error: `Missing or invalid SMTP configuration: ${problems.join(', ')}.`,
-      hint: 'Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM on the server.',
+      hint: 'Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM in server environment variables.',
     };
   }
 
   if (config.warnings.length > 0) {
     console.warn('[AUTH-OTP] SMTP config notices:', {
+      configured: true,
       host: config.host,
       port: config.port,
       secure: config.secure,
+      userMasked: config.userMasked,
+      fromMasked: config.fromMasked,
+      envVarsUsed: config.envVarsUsed,
       warnings: config.warnings,
     });
   }
@@ -595,10 +634,13 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
   try {
     await transporter.verify();
     console.info('[AUTH-OTP] SMTP verification succeeded:', {
+      configured: true,
       host: config.host,
       port: config.port,
       secure: config.secure,
-      user: config.user ? maskEmail(config.user) : '',
+      userMasked: config.userMasked,
+      fromMasked: config.fromMasked,
+      envVarsUsed: config.envVarsUsed,
     });
     return {
       ok: true,
@@ -607,14 +649,15 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
       host: config.host,
       port: config.port,
       secure: config.secure,
-      userMasked: status.userMasked,
-      fromAddress: status.fromAddress,
+      userMasked: config.userMasked,
+      fromMasked: config.fromMasked,
+      envVarsUsed: config.envVarsUsed,
       warnings: config.warnings,
     };
   } catch (err: unknown) {
     const classified = classifySmtpError(err, config);
     console.error(
-      `[AUTH-OTP] SMTP verification failed code=${classified.code} responseCode=${classified.responseCode ?? 'none'} host=${config.host} port=${config.port} secure=${config.secure} msg=${classified.safeMessage}`
+      `[AUTH-OTP] SMTP verification failed configured=true code=${classified.code} responseCode=${classified.responseCode ?? 'none'} command=${classified.command ?? 'none'} host=${config.host} port=${config.port} secure=${config.secure} user=${config.userMasked} from=${config.fromMasked} envVars=${config.envVarsUsed.join(',')} msg=${classified.safeMessage}`
     );
     return {
       ok: false,
@@ -623,8 +666,9 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
       host: config.host,
       port: config.port,
       secure: config.secure,
-      userMasked: status.userMasked,
-      fromAddress: status.fromAddress,
+      userMasked: config.userMasked,
+      fromMasked: config.fromMasked,
+      envVarsUsed: config.envVarsUsed,
       warnings: config.warnings,
       code: classified.code,
       responseCode: classified.responseCode,
@@ -662,6 +706,13 @@ export async function dispatchOtpCode(params: {
   if (!config) {
     const problemVars = [...status.missingRequired, ...status.invalidEnvVars];
     console.error('[AUTH-OTP] SMTP configuration incomplete:', {
+      configured: false,
+      host: status.host,
+      port: status.port,
+      secure: status.secure,
+      userMasked: status.userMasked,
+      fromMasked: status.fromMasked,
+      envVarsUsed: status.envVarsUsed,
       missingRequired: status.missingRequired,
       invalidEnvVars: status.invalidEnvVars,
     });
@@ -713,8 +764,13 @@ export async function dispatchOtpCode(params: {
 
     if (Array.isArray(info?.rejected) && info.rejected.length > 0 && (!info.accepted || info.accepted.length === 0)) {
       console.error('[AUTH-OTP] SMTP recipient rejected:', {
+        configured: true,
         host: config.host,
         port: config.port,
+        secure: config.secure,
+        userMasked: config.userMasked,
+        fromMasked: config.fromMasked,
+        envVarsUsed: config.envVarsUsed,
         portal: params.portal,
       });
       return {
@@ -727,9 +783,13 @@ export async function dispatchOtpCode(params: {
     }
 
     console.info('[AUTH-OTP] Password reset OTP sent:', {
+      configured: true,
       host: config.host,
       port: config.port,
       secure: config.secure,
+      userMasked: config.userMasked,
+      fromMasked: config.fromMasked,
+      envVarsUsed: config.envVarsUsed,
       portal: params.portal,
       purpose,
     });
@@ -738,7 +798,7 @@ export async function dispatchOtpCode(params: {
   } catch (err: unknown) {
     const classified = classifySmtpError(err, config, [params.otp, cleanRecipient]);
     console.error(
-      `[AUTH-OTP] Nodemailer SMTP send error code=${classified.code} responseCode=${classified.responseCode ?? 'none'} command=${classified.command ?? 'none'} host=${config.host} port=${config.port} secure=${config.secure} portal=${params.portal} purpose=${purpose} msg=${classified.safeMessage}`
+      `[AUTH-OTP] Nodemailer SMTP send error configured=true code=${classified.code} responseCode=${classified.responseCode ?? 'none'} command=${classified.command ?? 'none'} host=${config.host} port=${config.port} secure=${config.secure} user=${config.userMasked} from=${config.fromMasked} envVars=${config.envVarsUsed.join(',')} portal=${params.portal} purpose=${purpose} msg=${classified.safeMessage}`
     );
     return {
       ok: false,

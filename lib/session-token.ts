@@ -37,6 +37,24 @@ export function isValidPortalRole(value: unknown): value is PortalRole {
   return value === 'customer' || value === 'dealer' || value === 'admin';
 }
 
+export function getAllowedAdminEmails(): string[] {
+  const candidates = [
+    process.env.ADMIN_GMAIL,
+    process.env.NEXT_PUBLIC_ADMIN_EMAIL,
+  ]
+    .map((v) => (typeof v === 'string' ? v.trim().replace(/^["']|["']$/g, '') : ''))
+    .filter(Boolean);
+
+  return Array.from(
+    new Set(
+      candidates
+        .flatMap((v) => v.split(','))
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+    )
+  );
+}
+
 export function signPortalSession(
   payload: Omit<PortalSessionPayload, 'iat' | 'exp'>,
   ttlSeconds = 7 * 24 * 60 * 60

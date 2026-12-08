@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { hashPassword } from '@/lib/password';
-import { getAllowedAdminEmails } from '@/lib/server-auth';
+import { getAllowedAdminEmails } from '@/lib/session-token';
 import { getServerDb, mutateServerDb } from '@/lib/server-db';
 
 export type RecoveryPortalRole = 'customer' | 'dealer';
@@ -60,7 +60,50 @@ export function createSupabaseAdminClient(): SupabaseClient | null {
   });
 }
 
-async function findSupabaseAuthUserByEmail(
+export async function getSupabaseUserRoles(
+  supabaseAdmin: SupabaseClient,
+  userId: string
+): Promise<string[]> {
+  const { data, error } = await supabaseAdmin
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', userId);
+  if (error || !data) return [];
+  return Array.from(new Set(data.map((r) => String(r.role).toLowerCase())));
+}
+
+export async function verifySupabaseUserPasswordStateless(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; user: User | null; error?: string }> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY?.trim();
+  if (!url || !anonKey) {
+    return { ok: false, user: null, error: 'Supabase Auth is not configured.' };
+  }
+
+  const statelessClient = createClient(url, anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+
+  const { data, error } = await statelessClient.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
+  });
+
+  if (error || !data?.user) {
+    return { ok: false, user: null, error: error?.message || 'Invalid account credentials.' };
+  }
+
+  return { ok: true, user: data.user };
+}
+
+export async function findSupabaseAuthUserByEmail(
   supabaseAdmin: SupabaseClient,
   email: string,
   hintedUserIds: Array<string | null | undefined> = []
@@ -169,13 +212,12 @@ export async function resolvePortalRecoveryAccount(params: {
   }
 
   const authUser = authLookup.user;
-  let dbRole: string | null = null;
+  let dbRoles: string[] = [];
   if (authUser) {
-    const { data: roleRow, error: roleErr } = await supabaseAdmin
+    const { data: roleRows, error: roleErr } = await supabaseAdmin
       .from('user_roles')
       .select('role')
-      .eq('user_id', authUser.id)
-      .maybeSingle();
+      .eq('user_id', authUser.id);
 
     if (roleErr) {
       return {
@@ -185,33 +227,28 @@ export async function resolvePortalRecoveryAccount(params: {
         error: 'Unable to verify account portal permissions.',
       };
     }
-    dbRole = typeof roleRow?.role === 'string' ? roleRow.role.toLowerCase() : null;
+    dbRoles = (roleRows || []).map((r) => String(r.role).toLowerCase());
   }
 
-  if (dbRole === 'admin') {
+  if (dbRoles.includes('admin')) {
     return { configured: true, eligible: false, reason: 'admin_blocked' };
   }
 
   const serverDb = getServerDb();
   const serverDealer = serverDb.dealers.find((d) => d.email.trim().toLowerCase() === cleanEmail) || null;
   const serverCred = serverDb.dealerCredentials[cleanEmail] || null;
-  const hasRuntimeDealer = Boolean(
-    (serverDealer && serverDealer.status !== 'rejected') ||
-      (serverCred && serverCred.status !== 'rejected')
+  const isApprovedDealer = Boolean(
+    dbRoles.includes('dealer') ||
+      (supabaseDealer && (supabaseDealer.status === 'approved' || supabaseDealer.status === 'suspended')) ||
+      (serverDealer && (serverDealer.status === 'approved' || serverDealer.status === 'suspended')) ||
+      (serverCred && serverCred.status === 'approved')
   );
-  const hasSupabaseDealer = Boolean(supabaseDealer && supabaseDealer.status !== 'rejected');
 
   if (params.requestedPortal === 'customer') {
-    if (dbRole === 'dealer') {
-      return { configured: true, eligible: false, reason: 'role_mismatch' };
-    }
-    if (!customerProfile && dbRole !== 'customer' && (hasSupabaseDealer || hasRuntimeDealer)) {
-      return { configured: true, eligible: false, reason: 'role_mismatch' };
-    }
     if (!authUser) {
       return { configured: true, eligible: false, reason: 'not_found' };
     }
-    if (dbRole !== 'customer' && !customerProfile) {
+    if (!customerProfile && !dbRoles.includes('customer')) {
       return { configured: true, eligible: false, reason: 'role_mismatch' };
     }
 
@@ -225,16 +262,11 @@ export async function resolvePortalRecoveryAccount(params: {
     };
   }
 
-  // Dealer portal verification
-  if (dbRole === 'customer') {
-    return { configured: true, eligible: false, reason: 'role_mismatch' };
-  }
-  if (customerProfile && dbRole !== 'dealer') {
-    return { configured: true, eligible: false, reason: 'role_mismatch' };
-  }
-
-  const isRegisteredDealer = dbRole === 'dealer' || hasSupabaseDealer || hasRuntimeDealer;
-  if (!isRegisteredDealer) {
+  // Dealer portal verification (requires granted 'dealer' role or approved dealer profile)
+  if (!isApprovedDealer) {
+    if (customerProfile || dbRoles.includes('customer')) {
+      return { configured: true, eligible: false, reason: 'role_mismatch' };
+    }
     return { configured: true, eligible: false, reason: 'not_found' };
   }
 
@@ -334,13 +366,16 @@ export async function updateVerifiedAccountPassword(params: {
   // Verified Dealer account
   let targetAuthUserId = verified.authUserId;
   if (targetAuthUserId) {
+    const { data: existingAuthData } = await supabaseAdmin.auth.admin.getUserById(targetAuthUserId);
+    const prevMeta = (existingAuthData?.user?.user_metadata || {}) as Record<string, unknown>;
     const { error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(targetAuthUserId, {
       password: params.newPassword,
       email_confirm: true,
       user_metadata: {
-        full_name: verified.ownerName,
+        ...prevMeta,
+        full_name: typeof prevMeta.full_name === 'string' && prevMeta.full_name.trim() ? prevMeta.full_name : verified.ownerName,
         shop_name: verified.shopName,
-        portal: 'dealer',
+        dealer_portal_enabled: true,
       },
     });
     if (updateErr) {
@@ -390,18 +425,20 @@ export async function updateVerifiedAccountPassword(params: {
       .is('user_id', null);
   }
 
-  // Synchronize server-db dealerCredentials so Dealer Portal login immediately accepts the new password
+  // Synchronize server-db dealerCredentials only when a credential entry already exists or no Supabase Auth user existed prior
   mutateServerDb((state) => {
     const matchedDealer = state.dealers.find((d) => d.email.trim().toLowerCase() === verified.email);
     const existingCred = state.dealerCredentials[verified.email];
-    const resolvedDealerId =
-      matchedDealer?.id || existingCred?.dealerId || verified.dealerId || `dealer-${targetAuthUserId}`;
-    state.dealerCredentials[verified.email] = {
-      dealerId: resolvedDealerId,
-      email: verified.email,
-      password: hashPassword(params.newPassword),
-      status: existingCred?.status || matchedDealer?.status || verified.dealerStatus || 'pending',
-    };
+    if (existingCred || !verified.authUserId) {
+      const resolvedDealerId =
+        matchedDealer?.id || existingCred?.dealerId || verified.dealerId || `dealer-${targetAuthUserId}`;
+      state.dealerCredentials[verified.email] = {
+        dealerId: resolvedDealerId,
+        email: verified.email,
+        password: hashPassword(params.newPassword),
+        status: existingCred?.status || matchedDealer?.status || verified.dealerStatus || 'approved',
+      };
+    }
   });
 
   return { ok: true };
@@ -423,38 +460,15 @@ export async function createConfirmedSupabaseCustomer(params: {
   }
 
   const cleanEmail = params.email.trim().toLowerCase();
-
-  // Check if email belongs to an existing account
-  let page = 1;
-  const perPage = 200;
-  let existingUser: User | null = null;
-  while (page <= 10) {
-    const { data: listData, error } = await supabaseAdmin.auth.admin.listUsers({
-      page,
-      perPage,
-    });
-    if (error || !listData?.users?.length) break;
-    const found = listData.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
-    if (found) {
-      existingUser = found;
-      break;
-    }
-    if (listData.users.length < perPage) break;
-    page += 1;
-  }
+  const { user: existingUser } = await findSupabaseAuthUserByEmail(supabaseAdmin, cleanEmail);
 
   if (existingUser) {
-    const { data: roleRow } = await supabaseAdmin
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', existingUser.id)
-      .maybeSingle();
-
-    if (roleRow?.role && roleRow.role !== 'customer') {
+    const roles = await getSupabaseUserRoles(supabaseAdmin, existingUser.id);
+    if (roles.includes('admin') || (roles.length > 0 && !roles.includes('customer'))) {
       return {
         configured: true,
         user: null,
-        error: `This email is registered under the ${roleRow.role} role and cannot create a Customer account.`,
+        error: `This email is registered under the ${roles.join(', ')} role and cannot create a Customer account.`,
         status: 403,
       };
     }
@@ -495,57 +509,37 @@ export async function createConfirmedSupabaseCustomer(params: {
   return { configured: true, user: createdData.user };
 }
 
-export async function ensureConfirmedSupabaseDealerUser(params: {
+/**
+ * Lazily links or creates a Supabase Auth dealer account AFTER a verified login of an
+ * already-approved dealer that had no linked Supabase Auth user (e.g., seeded/non-customer applicant).
+ * Never called before Admin approval and never modifies existing Customer/Admin passwords.
+ */
+export async function syncApprovedDealerAuthOnLogin(params: {
   email: string;
   password: string;
+  dealerId: string;
   ownerName: string;
   shopName: string;
-}): Promise<void> {
+}): Promise<string | null> {
   const supabaseAdmin = createSupabaseAdminClient();
-  if (!supabaseAdmin) return;
+  if (!supabaseAdmin) return null;
 
   const cleanEmail = params.email.trim().toLowerCase();
-  let page = 1;
-  const perPage = 200;
-  let existingUser: User | null = null;
-  while (page <= 10) {
-    const { data: listData, error } = await supabaseAdmin.auth.admin.listUsers({
-      page,
-      perPage,
-    });
-    if (error || !listData?.users?.length) break;
-    const found = listData.users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
-    if (found) {
-      existingUser = found;
-      break;
-    }
-    if (listData.users.length < perPage) break;
-    page += 1;
-  }
-
+  const { user: existingUser } = await findSupabaseAuthUserByEmail(supabaseAdmin, cleanEmail);
   if (existingUser) {
-    const { data: roleRow } = await supabaseAdmin
+    const roles = await getSupabaseUserRoles(supabaseAdmin, existingUser.id);
+    if (roles.includes('admin')) return null;
+    await supabaseAdmin
       .from('user_roles')
-      .select('role')
-      .eq('user_id', existingUser.id)
-      .maybeSingle();
-
-    // Never overwrite Customer or Admin credentials; update only if already a dealer
-    if (roleRow?.role === 'dealer') {
-      await supabaseAdmin.auth.admin
-        .updateUserById(existingUser.id, {
-          password: params.password,
-          email_confirm: true,
-          user_metadata: {
-            ...(existingUser.user_metadata || {}),
-            full_name: params.ownerName,
-            shop_name: params.shopName,
-            portal: 'dealer',
-          },
-        })
-        .catch(() => {});
+      .insert({ user_id: existingUser.id, role: 'dealer' });
+    if (UUID_PATTERN.test(params.dealerId)) {
+      await supabaseAdmin
+        .from('dealers')
+        .update({ user_id: existingUser.id })
+        .eq('id', params.dealerId)
+        .is('user_id', null);
     }
-    return;
+    return existingUser.id;
   }
 
   const { data: created } = await supabaseAdmin.auth.admin.createUser({
@@ -559,10 +553,19 @@ export async function ensureConfirmedSupabaseDealerUser(params: {
     },
   });
 
-  if (created?.user) {
+  if (!created?.user) return null;
+
+  await supabaseAdmin
+    .from('user_roles')
+    .insert({ user_id: created.user.id, role: 'dealer' });
+
+  if (UUID_PATTERN.test(params.dealerId)) {
     await supabaseAdmin
-      .from('user_roles')
-      .insert({ user_id: created.user.id, role: 'dealer' })
-      .then(() => {});
+      .from('dealers')
+      .update({ user_id: created.user.id })
+      .eq('id', params.dealerId)
+      .is('user_id', null);
   }
+
+  return created.user.id;
 }

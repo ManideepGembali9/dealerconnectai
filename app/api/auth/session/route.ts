@@ -6,9 +6,16 @@ import {
   PORTAL_COOKIE_NAMES,
   signPortalSession,
 } from '@/lib/session-token';
-import { getAllowedAdminEmails } from '@/lib/mail-otp';
-import { verifyDealerLoginInServerDb } from '@/lib/server-db';
-import { getResolvedPortalAuth } from '@/lib/server-auth';
+import { getServerDb, mutateServerDb, verifyDealerLoginInServerDb } from '@/lib/server-db';
+import { getAllowedAdminEmails, getResolvedPortalAuth } from '@/lib/server-auth';
+import {
+  createSupabaseAdminClient,
+  findSupabaseAuthUserByEmail,
+  getSupabaseUserRoles,
+  syncApprovedDealerAuthOnLogin,
+  verifySupabaseUserPasswordStateless,
+} from '@/lib/supabase/admin';
+import type { Dealer } from '@/lib/types';
 import {
   createSupabaseRouteClient,
   syncSupabaseCustomerProfile,
@@ -223,30 +230,205 @@ export async function POST(request: Request) {
     }
 
     // -----------------------------------------------
-    // 2. DEALER AUTHENTICATION (Approved dealers only)
+    // 2. DEALER AUTHENTICATION (Admin-approved dealers only)
     // -----------------------------------------------
     if (portal === 'dealer') {
       if (!password) {
         return jsonError('Dealer password is required.', 401);
       }
 
-      const verification = verifyDealerLoginInServerDb(emailRaw, password);
+      if (getAllowedAdminEmails().includes(emailRaw)) {
+        return jsonError('Administrator accounts must sign in through the Admin Portal.', 403);
+      }
 
-      if (!verification.ok || !verification.dealer) {
-        const statusCode =
-          verification.error?.toLowerCase().includes('password') ? 401 : 403;
+      const supabaseAdmin = createSupabaseAdminClient();
+      const serverDb = getServerDb();
 
+      let supaDealerRow: Record<string, unknown> | null = null;
+      if (supabaseAdmin) {
+        const { data } = await supabaseAdmin
+          .from('dealers')
+          .select('*')
+          .eq('email', emailRaw)
+          .limit(1)
+          .maybeSingle();
+        if (data) supaDealerRow = data as Record<string, unknown>;
+      }
+
+      const serverDealer =
+        serverDb.dealers.find((d) => d.email.toLowerCase() === emailRaw) || null;
+      const pendingApp =
+        serverDb.dealerApplications.find((a) => a.email.toLowerCase() === emailRaw) || null;
+
+      // Resolve authoritative status (preferring persistent Supabase DB row when present)
+      const authoritativeStatus = supaDealerRow
+        ? String(supaDealerRow.status || 'pending')
+        : serverDealer
+          ? serverDealer.status
+          : pendingApp
+            ? pendingApp.status
+            : null;
+
+      if (!authoritativeStatus) {
         return jsonError(
-          verification.error || 'Only approved dealers can access the Dealer Dashboard.',
-          statusCode
+          'Dealer account not found. Submit a dealership application first.',
+          403
         );
       }
 
-      const dealer = verification.dealer;
-
-      if (dealer.status !== 'approved') {
-        return jsonError('Dealer account is not approved.', 403);
+      if (authoritativeStatus !== 'approved') {
+        if (authoritativeStatus === 'rejected') {
+          const supaPrefs =
+            supaDealerRow?.preferences && typeof supaDealerRow.preferences === 'object'
+              ? (supaDealerRow.preferences as Record<string, unknown>)
+              : {};
+          const reason =
+            (typeof supaPrefs.rejection_reason === 'string' && supaPrefs.rejection_reason) ||
+            pendingApp?.rejection_reason ||
+            '';
+          return jsonError(
+            `Your dealer application was rejected${reason ? `: ${reason}` : '.'}`,
+            403
+          );
+        }
+        if (authoritativeStatus === 'pending' || authoritativeStatus === 'under_review') {
+          return jsonError(
+            `Your dealer application is currently "${authoritativeStatus.replace('_', ' ')}". Wait for Admin approval.`,
+            403
+          );
+        }
+        return jsonError(
+          `Dealer account is ${authoritativeStatus}. Only Admin-approved dealers can sign in.`,
+          403
+        );
       }
+
+      let existingAuthUser = null;
+      if (supabaseAdmin) {
+        const lookup = await findSupabaseAuthUserByEmail(supabaseAdmin, emailRaw, [
+          typeof supaDealerRow?.user_id === 'string' ? supaDealerRow.user_id : null,
+        ]);
+        existingAuthUser = lookup.user;
+      }
+
+      // If this account exists in Supabase Auth (e.g. an existing Customer approved as Dealer),
+      // require granted `'dealer'` role in `user_roles` AND verify against existing Supabase credentials.
+      if (existingAuthUser && supabaseAdmin) {
+        const roles = await getSupabaseUserRoles(supabaseAdmin, existingAuthUser.id);
+        if (roles.includes('admin')) {
+          return jsonError('Administrator accounts must sign in through the Admin Portal.', 403);
+        }
+        if (!roles.includes('dealer')) {
+          return jsonError(
+            'Your account has not been granted the Dealer role yet. Wait for Admin approval.',
+            403
+          );
+        }
+
+        const authRes = await verifySupabaseUserPasswordStateless(emailRaw, password);
+        if (!authRes.ok) {
+          return jsonError('Invalid dealer password.', 401);
+        }
+
+        if (supaDealerRow && !supaDealerRow.user_id) {
+          await supabaseAdmin
+            .from('dealers')
+            .update({ user_id: existingAuthUser.id })
+            .eq('id', String(supaDealerRow.id))
+            .is('user_id', null);
+        }
+      } else {
+        // Legacy seeded demo dealer or newly approved non-Customer dealer
+        const verification = verifyDealerLoginInServerDb(emailRaw, password);
+        if (!verification.ok || !verification.dealer) {
+          const statusCode =
+            verification.error?.toLowerCase().includes('password') ? 401 : 403;
+          return jsonError(
+            verification.error || 'Only approved dealers can access the Dealer Dashboard.',
+            statusCode
+          );
+        }
+
+        const verifiedDealerId =
+          (typeof supaDealerRow?.id === 'string' && supaDealerRow.id) ||
+          verification.dealer.id;
+        await syncApprovedDealerAuthOnLogin({
+          email: emailRaw,
+          password,
+          dealerId: verifiedDealerId,
+          ownerName: verification.dealer.owner_name,
+          shopName: verification.dealer.shop_name,
+        }).catch(() => {});
+      }
+
+      // Build/hydrate Dealer record for session response
+      const dealer: Dealer = serverDealer
+        ? { ...serverDealer, status: 'approved' }
+        : {
+            id: String(supaDealerRow!.id),
+            shop_name: String(supaDealerRow!.shop_name || ''),
+            description:
+              typeof (supaDealerRow!.preferences as Record<string, unknown> | undefined)?.description ===
+              'string'
+                ? String((supaDealerRow!.preferences as Record<string, unknown>).description)
+                : null,
+            owner_name: String(supaDealerRow!.owner_name || ''),
+            email: emailRaw,
+            phone: String(supaDealerRow!.phone || ''),
+            whatsapp:
+              typeof supaDealerRow!.whatsapp === 'string' ? supaDealerRow!.whatsapp : null,
+            address: String(supaDealerRow!.address || ''),
+            village:
+              typeof supaDealerRow!.village === 'string' ? supaDealerRow!.village : null,
+            city: String(supaDealerRow!.city || ''),
+            district:
+              typeof supaDealerRow!.district === 'string' ? supaDealerRow!.district : 'Konaseema',
+            state:
+              typeof supaDealerRow!.state === 'string' ? supaDealerRow!.state : 'Andhra Pradesh',
+            pin_code: String(supaDealerRow!.pin_code || ''),
+            gst_number:
+              typeof supaDealerRow!.gst_number === 'string' ? supaDealerRow!.gst_number : null,
+            logo_url:
+              typeof supaDealerRow!.logo_url === 'string' ? supaDealerRow!.logo_url : null,
+            banner_url:
+              typeof supaDealerRow!.banner_url === 'string' ? supaDealerRow!.banner_url : null,
+            map_lat: typeof supaDealerRow!.map_lat === 'number' ? supaDealerRow!.map_lat : 16.5787,
+            map_lng: typeof supaDealerRow!.map_lng === 'number' ? supaDealerRow!.map_lng : 82.0061,
+            working_hours: (supaDealerRow!.working_hours as Dealer['working_hours']) || {
+              mon_sat: '09:00 AM - 09:00 PM',
+              sun: '10:00 AM - 02:00 PM',
+            },
+            rating: Number(supaDealerRow!.rating) || 0,
+            rating_count: Number(supaDealerRow!.rating_count) || 0,
+            status: 'approved',
+            auth_user_id: existingAuthUser?.id || String(supaDealerRow!.id),
+            business_category_id:
+              typeof supaDealerRow!.business_category_id === 'string'
+                ? supaDealerRow!.business_category_id
+                : null,
+            delivery_available: supaDealerRow!.delivery_available !== false,
+            pickup_available: supaDealerRow!.pickup_available !== false,
+            home_delivery_radius_km: Number(supaDealerRow!.home_delivery_radius_km) || 10,
+            product_count: Number(supaDealerRow!.product_count) || 0,
+            view_count: Number(supaDealerRow!.view_count) || 0,
+            created_at: String(supaDealerRow!.created_at || new Date().toISOString()),
+            updated_at: new Date().toISOString(),
+            approved_at:
+              typeof supaDealerRow!.approved_at === 'string'
+                ? supaDealerRow!.approved_at
+                : new Date().toISOString(),
+          };
+
+      mutateServerDb((state) => {
+        const idx = state.dealers.findIndex(
+          (d) => d.id === dealer.id || d.email.toLowerCase() === emailRaw
+        );
+        if (idx >= 0) {
+          state.dealers[idx] = { ...state.dealers[idx], ...dealer, status: 'approved' };
+        } else {
+          state.dealers = [dealer, ...state.dealers];
+        }
+      });
 
       const dealerEmail = dealer.email.toLowerCase();
 
@@ -255,7 +437,7 @@ export async function POST(request: Request) {
         sub: dealer.id,
         email: dealerEmail,
         dealerId: dealer.id,
-        dealerStatus: dealer.status,
+        dealerStatus: 'approved',
       });
 
       const response = NextResponse.json(

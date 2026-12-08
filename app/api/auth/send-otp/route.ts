@@ -93,8 +93,16 @@ export async function POST(request: Request) {
         new Set([...smtpStatus.missingRequired, ...smtpStatus.invalidEnvVars])
       );
       console.error('[AUTH-OTP] /api/auth/send-otp aborted: incomplete SMTP configuration:', {
+        configured: smtpStatus.configured,
+        host: smtpStatus.host,
+        port: smtpStatus.port,
+        secure: smtpStatus.secure,
+        userMasked: smtpStatus.userMasked,
+        fromMasked: smtpStatus.fromMasked,
+        envVarsUsed: smtpStatus.envVarsUsed,
         missingRequired: smtpStatus.missingRequired,
         invalidEnvVars: smtpStatus.invalidEnvVars,
+        warnings: smtpStatus.warnings,
       });
       return NextResponse.json(
         {

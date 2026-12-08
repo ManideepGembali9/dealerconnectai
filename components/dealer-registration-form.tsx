@@ -210,6 +210,13 @@ export function DealerRegistrationForm({
     );
   };
 
+  const isExistingCustomerEmail = Boolean(
+    customerId &&
+      customerId !== 'dealer-application' &&
+      customerEmail &&
+      formData.email.trim().toLowerCase() === customerEmail.trim().toLowerCase()
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -227,7 +234,10 @@ export function DealerRegistrationForm({
       setErrorMessage('Please enter a valid email address.');
       return;
     }
-    if (!formData.dealer_password.trim() || formData.dealer_password.trim().length < 6) {
+    if (
+      !isExistingCustomerEmail &&
+      (!formData.dealer_password.trim() || formData.dealer_password.trim().length < 6)
+    ) {
       setErrorMessage('Please create a Dealer App password of at least 6 characters.');
       return;
     }
@@ -352,7 +362,7 @@ export function DealerRegistrationForm({
         <div className="rounded-xl border border-border bg-card p-3 text-left flex items-start gap-2.5 text-xs text-muted-foreground">
           <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
           <span>
-            Once reviewed and approved by our Admin team, sign in to the <strong>Dealer Portal</strong> with your registered business email and password.
+            Once reviewed and approved by our Admin team, sign in to the <strong>Dealer Portal</strong> with your registered email and account password.
           </span>
         </div>
 
@@ -465,15 +475,30 @@ export function DealerRegistrationForm({
           </div>
         </div>
 
+        {isExistingCustomerEmail && (
+          <div className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground flex items-start gap-2">
+            <Info className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+            <span>
+              Applying with your existing Customer email (<strong className="text-foreground">{formData.email}</strong>). Your Customer access remains active, and after Admin approval you can sign in to the Dealer Portal using your existing account credentials.
+            </span>
+          </div>
+        )}
+
         <div>
-          <Label className="text-xs font-bold text-foreground">Create Dealer App Password *</Label>
+          <Label className="text-xs font-bold text-foreground">
+            {isExistingCustomerEmail ? 'Dealer Portal Password (Optional for Existing Account)' : 'Create Dealer App Password *'}
+          </Label>
           <Input
             type="password"
             value={formData.dealer_password}
             onChange={(e) => handleChange('dealer_password', e.target.value)}
-            placeholder="At least 6 characters (used to log into Dealer App upon approval)"
+            placeholder={
+              isExistingCustomerEmail
+                ? 'Leave blank to sign in with your existing Customer account password'
+                : 'At least 6 characters (used to log into Dealer App upon approval)'
+            }
             className="mt-1 h-10 text-xs rounded-xl"
-            required
+            required={!isExistingCustomerEmail}
           />
         </div>
       </div>
