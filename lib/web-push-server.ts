@@ -46,14 +46,32 @@ export type PushDeliverySummary = {
   error?: string;
 };
 
+function sanitizeVapidKey(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/\s+/g, '')
+    .replace(/=+$/g, '');
+}
+
 export function getVapidPublicKey(): string {
-  return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || '';
+  return sanitizeVapidKey(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+}
+
+function getVapidPrivateKey(): string {
+  return sanitizeVapidKey(process.env.VAPID_PRIVATE_KEY);
 }
 
 function getVapidSubject(): string {
-  const configured = process.env.VAPID_SUBJECT?.trim();
-  if (configured && (configured.startsWith('mailto:') || configured.startsWith('https://'))) {
-    return configured;
+  const configured = process.env.VAPID_SUBJECT?.trim().replace(/^['"]|['"]$/g, '');
+  if (configured) {
+    if (configured.startsWith('mailto:') || configured.startsWith('https://')) {
+      return configured;
+    }
+    if (configured.includes('@')) {
+      return `mailto:${configured}`;
+    }
   }
   const adminEmail = process.env.ADMIN_GMAIL?.trim();
   if (adminEmail && adminEmail.includes('@')) {
@@ -64,18 +82,24 @@ function getVapidSubject(): string {
 
 export function isWebPushConfigured(): boolean {
   const publicKey = getVapidPublicKey();
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || '';
+  const privateKey = getVapidPrivateKey();
   return Boolean(publicKey && privateKey);
 }
 
 function configureWebPush(): boolean {
   const publicKey = getVapidPublicKey();
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || '';
+  const privateKey = getVapidPrivateKey();
   if (!publicKey || !privateKey) {
     return false;
   }
-  webpush.setVapidDetails(getVapidSubject(), publicKey, privateKey);
-  return true;
+  try {
+    webpush.setVapidDetails(getVapidSubject(), publicKey, privateKey);
+    return true;
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Invalid VAPID configuration';
+    console.error('[WebPush] VAPID initialization failed:', message);
+    return false;
+  }
 }
 
 async function getPushSupabaseClient(requireServiceRole = false): Promise<SupabaseClient | null> {
@@ -253,11 +277,33 @@ export async function removePushSubscription(params: {
   recipientRole: PushRecipientRole;
   userId: string;
   endpoint?: string | null;
+  deactivateOnly?: boolean;
 }): Promise<{ ok: boolean; error?: string }> {
   const requiresServiceRole = params.recipientRole === 'dealer';
   const supabase = await getPushSupabaseClient(requiresServiceRole);
   if (!supabase) {
     return { ok: false, error: 'Supabase is not configured.' };
+  }
+
+  if (params.deactivateOnly) {
+    let deactivateQuery = supabase
+      .from('push_subscriptions')
+      .update({
+        is_active: false,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('recipient_role', params.recipientRole)
+      .eq('user_id', params.userId);
+
+    if (params.endpoint) {
+      deactivateQuery = deactivateQuery.eq('endpoint', params.endpoint);
+    }
+
+    const { error } = await deactivateQuery;
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
   }
 
   let query = supabase
@@ -275,6 +321,27 @@ export async function removePushSubscription(params: {
     return { ok: false, error: error.message };
   }
   return { ok: true };
+}
+
+/**
+ * Ensures an endpoint on a shared browser cannot remain bound to a previous user account
+ * for the same portal role when a different user signs in or loads status.
+ */
+export async function reconcileEndpointForAuthenticatedUser(params: {
+  recipientRole: PushRecipientRole;
+  userId: string;
+  endpoint?: string | null;
+}): Promise<void> {
+  if (!params.endpoint) return;
+  const supabase = createSupabaseAdminClient();
+  if (!supabase) return;
+
+  await supabase
+    .from('push_subscriptions')
+    .delete()
+    .eq('recipient_role', params.recipientRole)
+    .eq('endpoint', params.endpoint)
+    .neq('user_id', params.userId);
 }
 
 async function deleteExpiredEndpoints(

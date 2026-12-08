@@ -163,9 +163,7 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
       setAttachmentUrl('');
       setShowNewForm(false);
       setSelectedId(created.id);
-      const msg = `Support enquiry ${created.id} submitted to Platform Admin.`;
-      setFeedback({ type: 'success', text: msg });
-      toast.success(msg);
+      setFeedback(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to submit support enquiry';
       setFeedback({ type: 'error', text: msg });
@@ -186,7 +184,6 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
       });
       setEnquiries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       setReplyText('');
-      toast.success('Follow-up sent to Admin team.');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to send reply');
     } finally {
@@ -204,7 +201,6 @@ export function Module13DealerSupport({ dealer }: { dealer: Dealer }) {
         status: nextStatus,
       });
       setEnquiries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-      toast.success(nextStatus === 'closed' ? `Enquiry ${target.id} closed.` : `Enquiry ${target.id} reopened.`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update enquiry status');
     } finally {

@@ -180,9 +180,6 @@ export function Module15DealerLeads({ dealers }: { dealers: Dealer[] }) {
       setEnquiries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       setStatusInput(updated.status);
       if (msg) setReplyText('');
-      toast.success(
-        msg ? `Reply sent to ${selectedEnquiry.shop_name}!` : `Lead ${selectedEnquiry.id} updated.`
-      );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to update dealer lead');
     } finally {

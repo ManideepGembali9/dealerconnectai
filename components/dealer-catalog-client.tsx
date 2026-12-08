@@ -272,9 +272,7 @@ export function DealerCatalogClient({
       setDealerProducts((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
       setAddTarget(null);
       setPreviewProduct(null);
-      const msg = `"${saved.name}" submitted from Catalogue and added to My Products (Pending Admin Approval).`;
-      setFeedback({ type: 'success', text: msg });
-      toast.success(msg);
+      setFeedback(null);
       if (onInventoryChanged) await onInventoryChanged();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to add product to shop';
@@ -363,9 +361,7 @@ export function DealerCatalogClient({
       setReqSpecsText('');
       setReqCustomBrand('');
 
-      const msg = `"${saved.name}" submitted for Admin review! Once approved, it will go live in the Customer App.`;
-      setFeedback({ type: 'success', text: msg });
-      toast.success(msg);
+      setFeedback(null);
       if (onInventoryChanged) await onInventoryChanged();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to submit new product';

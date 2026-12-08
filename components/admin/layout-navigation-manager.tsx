@@ -92,7 +92,6 @@ export function LayoutNavigationManager({
   const handleResetDefaultMenu = () => {
     if (!confirm('Reset admin navigation menu to the default 14-module order?')) return;
     setDraftMenu([...DEFAULT_ADMIN_MENU]);
-    toast.info('Menu draft reset to default order');
   };
 
   // Move Homepage Section
@@ -130,7 +129,6 @@ export function LayoutNavigationManager({
         },
       });
 
-      toast.success('Layout & Navigation changes successfully published!');
       onOpenChange(false);
     } catch {
       toast.error('Failed to save layout changes');

@@ -96,7 +96,6 @@ export function Module05Categories({ categories, products, onRefreshCategories }
     try {
       await saveDbCategory(updatedCurrent);
       await saveDbCategory(updatedTarget);
-      toast.success('Category order updated');
     } catch {
       toast.error('Failed to update category order');
     }
@@ -117,8 +116,6 @@ export function Module05Categories({ categories, products, onRefreshCategories }
         }
         return [...prev, editingCategory];
       });
-      setFeedback({ type: 'success', text: `Category "${editingCategory.name}" saved and synced.` });
-      toast.success('Category saved successfully!');
       setEditingCategory(null);
       setIsCreating(false);
       await onRefreshCategories();
@@ -135,8 +132,7 @@ export function Module05Categories({ categories, products, onRefreshCategories }
     try {
       await deleteDbCategory(id);
       setCats((prev) => prev.filter((c) => c.id !== id));
-      setFeedback({ type: 'success', text: `Category "${name}" removed permanently.` });
-      toast.success(`Category "${name}" removed`);
+      setFeedback(null);
       await onRefreshCategories();
     } catch {
       setFeedback({ type: 'error', text: 'Failed to delete category' });

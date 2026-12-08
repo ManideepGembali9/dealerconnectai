@@ -90,23 +90,19 @@ export function AdminCatalogClient() {
   const handleToggle = async (product: Product) => {
     const { error } = await toggleProductActive(product.id, !product.is_active);
     if (error) { toast.error(error); return; }
-    toast.success(`Product ${product.is_active ? 'disabled' : 'enabled'}`);
     setProducts((prev) => prev.map((p) => p.id === product.id ? { ...p, is_active: !p.is_active } : p));
   };
 
   const handleApprove = async (product: Product) => {
     const { error } = await approveProduct(product.id);
     if (error) { toast.error(error); return; }
-    toast.success('Product approved and available to dealers');
     setProducts((prev) => prev.map((p) => p.id === product.id ? { ...p, is_active: true, ai_status: 'approved', moderation_status: 'approved' } : p));
     setReviewingProduct(null);
   };
 
   const handleRegenerate = async (product: Product) => {
-    toast.info('Regenerating AI information...');
     const { error } = await regenerateProductAI(product.id);
     if (error) { toast.error(error); return; }
-    toast.success('AI information regenerated');
     load();
   };
 
@@ -114,7 +110,6 @@ export function AdminCatalogClient() {
     if (!deleteTarget) return;
     const { error } = await deleteCatalogProduct(deleteTarget.id);
     if (error) { toast.error(error); return; }
-    toast.success('Product deleted');
     setDeleteTarget(null);
     load();
   };
@@ -261,7 +256,6 @@ export function AdminCatalogClient() {
           onCreateCategory={async (name, parentId) => {
             const { category, error } = await createCategory(name, 'Tag', parentId);
             if (error) { toast.error(error); return null; }
-            toast.success('Category created');
             const cats = await fetchCategories();
             setCategories(cats);
             return category;
@@ -269,7 +263,6 @@ export function AdminCatalogClient() {
           onCreateBrand={async (name) => {
             const { brand, error } = await createBrand(name);
             if (error) { toast.error(error); return null; }
-            toast.success('Brand created');
             const brnds = await fetchBrands();
             setBrands(brnds);
             return brand;
@@ -301,7 +294,6 @@ export function AdminCatalogClient() {
           onCreateCategory={async (name, parentId) => {
             const { category, error } = await createCategory(name, 'Tag', parentId);
             if (error) { toast.error(error); return null; }
-            toast.success('Category created');
             const cats = await fetchCategories();
             setCategories(cats);
             return category;
@@ -309,7 +301,6 @@ export function AdminCatalogClient() {
           onCreateBrand={async (name) => {
             const { brand, error } = await createBrand(name);
             if (error) { toast.error(error); return null; }
-            toast.success('Brand created');
             const brnds = await fetchBrands();
             setBrands(brnds);
             return brand;
@@ -406,7 +397,6 @@ function SimpleCreateDialog({
     try {
       const { error } = await createProductWithAI({ name: name.trim(), imageUrl: imageUrl.trim() || null });
       if (error) { toast.error(error); return; }
-      toast.success('Product created with AI-generated information. Review and approve it.');
       onSaved();
     } catch (e: any) {
       toast.error(e.message ?? 'Failed to create product');
@@ -542,8 +532,7 @@ function BulkCreateDialog({
         setProgress({ completed, total, current: name });
         setResults((prev) => [...prev, { name, success }]);
       });
-      const successCount = res.filter((r) => r.product).length;
-      toast.success(`${successCount} / ${nameList.length} products created. Review and approve them.`);
+      void res;
       onSaved();
     } catch (e: any) {
       toast.error(e.message ?? 'Bulk creation failed');
@@ -706,7 +695,6 @@ function ReviewProductDialog({
 
       if (aiError) console.warn('AI field update warning:', aiError.message);
 
-      toast.success('Product updated');
       onSaved();
     } catch (e: any) {
       toast.error(e.message ?? 'Failed to save product');
@@ -865,7 +853,6 @@ function ReviewProductDialog({
                   setImageUrl(newUrl);
                   if (newUrl) {
                     await updateProductImage(product.id, newUrl);
-                    toast.success('Image added to product!');
                     onSaved();
                   }
                 }}

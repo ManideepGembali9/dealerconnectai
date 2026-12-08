@@ -167,8 +167,6 @@ export function Module02Dealers({
       const remarks = adminRemarks.trim() || 'Approved by Administrator. Welcome to DealerConnect AI Merchant Console!';
       const res = await approveDbDealerApplication(appId, remarks);
       if (res.success) {
-        setFeedback({ type: 'success', text: `Dealership Application ${appId} approved! Showroom account is now live.` });
-        toast.success(`Dealership Application ${appId} Approved! Account activated.`);
         setSelectedApp(null);
         setAdminRemarks('');
         setShowRejectInput(false);
@@ -200,8 +198,6 @@ export function Module02Dealers({
     try {
       const res = await rejectDbDealerApplication(appId, rejectionReason.trim());
       if (res.success) {
-        setFeedback({ type: 'success', text: `Application ${appId} rejected.` });
-        toast.success(`Application ${appId} rejected.`);
         setSelectedApp(null);
         setRejectionReason('');
         setShowRejectInput(false);
@@ -226,8 +222,6 @@ export function Module02Dealers({
     setFeedback(null);
     try {
       await updateDbDealerApplicationStatus(appId, 'under_review', 'Application documents are currently under verification.');
-      setFeedback({ type: 'success', text: `Application ${appId} marked as Under Review.` });
-      toast.success(`Application ${appId} marked as Under Review.`);
       if (selectedApp) {
         setSelectedApp((prev) => (prev ? { ...prev, status: 'under_review' } : null));
       }
@@ -246,8 +240,6 @@ export function Module02Dealers({
     setFeedback(null);
     try {
       await onUpdateDealerStatus(id, newStatus);
-      setFeedback({ type: 'success', text: `Dealer status updated to "${newStatus}".` });
-      toast.success(`Dealer status updated to "${newStatus}"`);
       if (selectedDealer && selectedDealer.id === id) {
         setSelectedDealer((prev) => (prev ? { ...prev, status: newStatus } : null));
       }
@@ -265,8 +257,6 @@ export function Module02Dealers({
     setFeedback(null);
     try {
       await onDeleteDealer(deleteTarget.id);
-      setFeedback({ type: 'success', text: `Dealership "${deleteTarget.shop_name}" deleted.` });
-      toast.success(`Dealership "${deleteTarget.shop_name}" deleted.`);
       setDeleteTarget(null);
       if (selectedDealer?.id === deleteTarget.id) setSelectedDealer(null);
     } catch {

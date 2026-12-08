@@ -53,12 +53,37 @@ export function isWebPushSupported(): boolean {
   );
 }
 
-async function ensureServiceWorkerRegistration(): Promise<ServiceWorkerRegistration> {
+export async function ensureServiceWorkerRegistration(): Promise<ServiceWorkerRegistration> {
   await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
   const timeoutPromise = new Promise<never>((_, reject) => {
     setTimeout(() => reject(new Error('Service worker activation timed out. Please reload and try again.')), 10000);
   });
   return Promise.race([navigator.serviceWorker.ready, timeoutPromise]);
+}
+
+async function getCurrentDevicePushSubscription(): Promise<globalThis.PushSubscription | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg?.pushManager) return null;
+    return await reg.pushManager.getSubscription();
+  } catch {
+    return null;
+  }
+}
+
+export async function reconcileDevicePushOnLogin(role: PushRole): Promise<void> {
+  if (typeof window === 'undefined' || !isWebPushSupported()) return;
+  try {
+    const browserSub = await getCurrentDevicePushSubscription();
+    if (!browserSub?.endpoint) return;
+    await fetch(
+      `/api/push-subscriptions?role=${role}&endpoint=${encodeURIComponent(browserSub.endpoint)}`,
+      { cache: 'no-store', credentials: 'same-origin' }
+    ).catch(() => {});
+  } catch {
+    // Non-blocking isolation sync
+  }
 }
 
 async function resolvePublicVapidKey(role: PushRole): Promise<{ publicKey: string; error?: string }> {
@@ -199,18 +224,18 @@ export async function isPushSubscribed(role: PushRole = 'customer'): Promise<boo
 }
 
 /**
- * Unsubscribe the current role from Web Push notifications.
+ * Unsubscribe or deactivate push notifications on the current device for the given portal role.
  */
-export async function unsubscribeFromPush(role: PushRole = 'customer'): Promise<{ error: string | null }> {
-  let endpoint: string | null = null;
-  let browserSub: globalThis.PushSubscription | null = null;
+export async function unsubscribeFromPush(
+  role: PushRole = 'customer',
+  options?: { currentDeviceOnly?: boolean }
+): Promise<{ error: string | null }> {
+  const currentDeviceOnly = Boolean(options?.currentDeviceOnly);
+  const browserSub = await getCurrentDevicePushSubscription();
+  const endpoint = browserSub?.endpoint ?? null;
 
-  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      browserSub = await reg.pushManager.getSubscription();
-      endpoint = browserSub?.endpoint ?? null;
-    } catch { /* ignore */ }
+  if (currentDeviceOnly && !endpoint) {
+    return { error: null };
   }
 
   try {
@@ -218,7 +243,12 @@ export async function unsubscribeFromPush(role: PushRole = 'customer'): Promise<
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify({ role, endpoint }),
+      body: JSON.stringify({
+        role,
+        endpoint,
+        deactivateOnly: !currentDeviceOnly,
+        currentDeviceOnly,
+      }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok && res.status !== 401) {
@@ -389,8 +419,20 @@ export async function fetchNotifications(
     .select('*')
     .order('created_at', { ascending: false });
 
-  const localPersonal = ((data as Notification[]) ?? []).filter(
-    (n) => !n.customer_id || validCustomerIds.has(n.customer_id)
+  const localPersonal = ((data as Notification[]) ?? []).filter((n) => {
+    if (n.recipient_role && n.recipient_role !== 'customer') return false;
+    return (
+      (n.customer_id && validCustomerIds.has(n.customer_id)) ||
+      (n.recipient_id &&
+        (validCustomerIds.has(n.recipient_id) ||
+          validCustomerIds.has(n.recipient_id.toLowerCase())))
+    );
+  });
+
+  const existingBroadcastIds = new Set(
+    [...serverPersonal, ...localPersonal]
+      .map((item) => item.related_record_id)
+      .filter((val): val is string => typeof val === 'string' && val.length > 0)
   );
 
   let broadcasts: Notification[] = [];
@@ -399,6 +441,7 @@ export async function fetchNotifications(
     const readSet = getReadBroadcastIds();
     broadcasts = rawBroadcasts
       .filter((b) => {
+        if (existingBroadcastIds.has(b.id)) return false;
         if (b.target_audience === 'all' || b.target_audience === 'customers') return true;
         if (b.target_audience === 'specific' && Array.isArray(b.target_user_ids)) {
           return b.target_user_ids.some(

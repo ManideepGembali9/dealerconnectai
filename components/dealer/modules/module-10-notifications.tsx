@@ -7,15 +7,9 @@ import { Card } from '@/components/ui/card';
 import { apiSync } from '@/lib/api-sync';
 import { getDbNotifications } from '@/lib/firebase-db';
 import { timeAgo } from '@/lib/format';
-import {
-  isPushSubscribed,
-  isWebPushSupported,
-  subscribeToPush,
-  unsubscribeFromPush,
-} from '@/lib/notifications';
 import { useRealtimeSync } from '@/lib/realtime-client';
 import type { Dealer, Notification, PushNotification } from '@/lib/types';
-import { ArrowRight, Bell, BellRing, Check, CheckCheck, Loader2, Megaphone, MessageSquare, Store, Trash2 } from 'lucide-react';
+import { ArrowRight, Bell, Check, CheckCheck, Megaphone, MessageSquare, Store, Trash2 } from 'lucide-react';
 
 type Props = {
   dealer: Dealer;
@@ -25,10 +19,6 @@ type Props = {
 export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
   const [dealerNotifs, setDealerNotifs] = useState<Notification[]>([]);
   const [broadcasts, setBroadcasts] = useState<PushNotification[]>([]);
-  const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [pushSupported, setPushSupported] = useState(true);
-  const [pushBusy, setPushBusy] = useState(false);
-  const [pushStatusMsg, setPushStatusMsg] = useState<string | null>(null);
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -36,9 +26,17 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
         apiSync.fetchNotifications('dealer').catch(() => [] as Notification[]),
         getDbNotifications('broadcasts').catch(() => [] as PushNotification[]),
       ]);
-      setDealerNotifs(personal || []);
+      const safePersonal = personal || [];
+      setDealerNotifs(safePersonal);
+      const personalRelatedIds = new Set(
+        safePersonal
+          .map((item) => item.related_record_id)
+          .filter((val): val is string => typeof val === 'string' && val.length > 0)
+      );
       const filteredBroadcast = (allPush || []).filter(
-        (n) => n.target_audience === 'all' || n.target_audience === 'dealers'
+        (n) =>
+          (n.target_audience === 'all' || n.target_audience === 'dealers') &&
+          !personalRelatedIds.has(n.id)
       );
       setBroadcasts(filteredBroadcast);
     } catch {}
@@ -46,38 +44,7 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
 
   useEffect(() => {
     loadNotifications();
-    setPushSupported(isWebPushSupported());
-    isPushSubscribed('dealer')
-      .then((ok) => setPushSubscribed(ok))
-      .catch(() => {});
   }, [loadNotifications]);
-
-  const handleTogglePush = async () => {
-    if (pushBusy) return;
-    setPushBusy(true);
-    setPushStatusMsg(null);
-    try {
-      if (pushSubscribed) {
-        const res = await unsubscribeFromPush('dealer');
-        if (res.error) {
-          setPushStatusMsg(res.error);
-        } else {
-          setPushSubscribed(false);
-          setPushStatusMsg('Device push notifications turned off.');
-        }
-      } else {
-        const res = await subscribeToPush(dealer.pin_code || undefined, [], 'dealer');
-        if (res.subscribed) {
-          setPushSubscribed(true);
-          setPushStatusMsg('Push notifications enabled for this device.');
-        } else {
-          setPushStatusMsg(res.error || 'Could not enable push notifications.');
-        }
-      }
-    } finally {
-      setPushBusy(false);
-    }
-  };
 
   useRealtimeSync(['notifications', 'enquiries', 'dealer_applications'], loadNotifications, {
     onReconnect: loadNotifications,
@@ -152,24 +119,6 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {pushSupported && (
-            <Button
-              size="sm"
-              variant={pushSubscribed ? 'outline' : 'default'}
-              onClick={handleTogglePush}
-              disabled={pushBusy}
-              className="h-8 gap-1.5 text-xs rounded-xl"
-            >
-              {pushBusy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : pushSubscribed ? (
-                <Check className="h-3.5 w-3.5 text-success" />
-              ) : (
-                <BellRing className="h-3.5 w-3.5" />
-              )}
-              {pushSubscribed ? 'Device Alerts On' : 'Enable Device Alerts'}
-            </Button>
-          )}
           {unreadCount > 0 && (
             <Button size="sm" variant="outline" onClick={handleMarkAllRead} className="h-8 gap-1.5 text-xs rounded-xl">
               <CheckCheck className="h-3.5 w-3.5" /> Mark all read
@@ -177,10 +126,6 @@ export function Module10DealerNotifications({ dealer, onNavigateTab }: Props) {
           )}
         </div>
       </div>
-
-      {pushStatusMsg && (
-        <p className="text-xs text-muted-foreground">{pushStatusMsg}</p>
-      )}
 
       {/* Real-time Dealer Inbox */}
       <div className="space-y-2.5">

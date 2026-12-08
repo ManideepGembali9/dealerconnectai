@@ -174,8 +174,6 @@ export function AdminShell({
                   const hasBadge =
                     (item.id === '02-dealers' && pendingDealersCount > 0) ||
                     (item.id === '15-dealer-leads' && openEnquiriesCount > 0);
-                  const badgeCount =
-                    item.id === '02-dealers' ? pendingDealersCount : openEnquiriesCount;
 
                   return (
                     <button
@@ -210,17 +208,14 @@ export function AdminShell({
                         <span className="flex-1 text-left truncate">{item.title}</span>
                       )}
 
-                      {/* Urgent Notification Badges */}
+                      {/* Unresolved Items Indicator */}
                       {hasBadge && (
                         <span
-                          className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
-                            isActive
-                              ? 'bg-primary-foreground text-primary'
-                              : 'bg-destructive text-destructive-foreground'
+                          aria-label="Unresolved items"
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            isActive ? 'bg-primary-foreground' : 'bg-destructive'
                           }`}
-                        >
-                          {badgeCount}
-                        </span>
+                        />
                       )}
                     </button>
                   );
@@ -326,6 +321,9 @@ export function AdminShell({
                         </h4>
                         {items.map((item) => {
                           const isActive = activeTab === item.id;
+                          const hasBadge =
+                            (item.id === '02-dealers' && pendingDealersCount > 0) ||
+                            (item.id === '15-dealer-leads' && openEnquiriesCount > 0);
                           return (
                             <button
                               key={item.id}
@@ -342,6 +340,14 @@ export function AdminShell({
                               </span>
                               {renderModuleIcon(item.iconName, 'h-4 w-4 shrink-0')}
                               <span className="flex-1 text-left truncate">{item.title}</span>
+                              {hasBadge && (
+                                <span
+                                  aria-label="Unresolved items"
+                                  className={`h-2 w-2 shrink-0 rounded-full ${
+                                    isActive ? 'bg-primary-foreground' : 'bg-destructive'
+                                  }`}
+                                />
+                              )}
                             </button>
                           );
                         })}
@@ -490,9 +496,10 @@ export function AdminShell({
                       <IconComp className="h-4 w-4" />
                     </div>
                     {item.badge !== undefined && item.badge > 0 && (
-                      <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-black text-destructive-foreground">
-                        {item.badge > 99 ? '99+' : item.badge}
-                      </span>
+                      <span
+                        aria-label="Unresolved items"
+                        className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background"
+                      />
                     )}
                   </div>
                   <span className="mt-0.5 text-[10px] leading-none truncate">{item.label}</span>

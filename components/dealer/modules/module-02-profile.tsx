@@ -8,15 +8,22 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/lib/auth';
+import {
+  isPushSubscribed,
+  isWebPushSupported,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from '@/lib/notifications';
 import type { Dealer } from '@/lib/types';
 import {
+  Bell,
   Clock,
   MapPin,
   Save,
   Store,
   Truck
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 type Module02Props = {
@@ -66,6 +73,81 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
   });
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [savingNotif, setSavingNotif] = useState(false);
+  const [notifError, setNotifError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const supported = isWebPushSupported();
+    if (!supported) {
+      setNotificationsEnabled(dealer.preferences?.notifications === true);
+      return () => {
+        active = false;
+      };
+    }
+
+    isPushSubscribed('dealer')
+      .then((subscribed) => {
+        if (!active) return;
+        if (
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'denied'
+        ) {
+          setNotificationsEnabled(false);
+        } else {
+          setNotificationsEnabled(Boolean(subscribed));
+        }
+      })
+      .catch(() => {
+        if (active) setNotificationsEnabled(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [dealer.id, dealer.preferences?.notifications]);
+
+  const handleToggleNotifications = async (checked: boolean) => {
+    if (savingNotif) return;
+    setSavingNotif(true);
+    setNotifError(null);
+    setNotificationsEnabled(checked);
+    try {
+      if (checked) {
+        const res = await subscribeToPush(dealer.pin_code || undefined, [], 'dealer');
+        if (!res.subscribed) {
+          setNotificationsEnabled(false);
+          setNotifError(res.error || 'Could not enable push notifications on this device.');
+          return;
+        }
+      } else {
+        const unsub = await unsubscribeFromPush('dealer', { currentDeviceOnly: false });
+        if (unsub.error) {
+          setNotificationsEnabled(true);
+          setNotifError(unsub.error);
+          return;
+        }
+      }
+
+      const { error } = await updateDealerProfile({
+        preferences: {
+          ...(dealer.preferences || {}),
+          notifications: checked,
+        },
+      });
+      if (error) {
+        setNotificationsEnabled(!checked);
+        setNotifError(error);
+      }
+    } catch {
+      setNotificationsEnabled(!checked);
+      setNotifError('Failed to update notification setting.');
+    } finally {
+      setSavingNotif(false);
+    }
+  };
 
   const handleHourChange = (dayKey: string, val: string) => {
     setForm((prev) => ({
@@ -109,8 +191,6 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
       });
 
       if (error) throw new Error(error);
-      setFeedback({ type: 'success', text: 'Shop profile updated and synced to storefront!' });
-      toast.success('Shop profile updated successfully!');
       if (onRefreshDealer) await onRefreshDealer();
     } catch (err: any) {
       const msg = err?.message || 'Failed to save shop profile';
@@ -361,6 +441,27 @@ export function Module02DealerProfile({ dealer, onRefreshDealer }: Module02Props
               <Switch
                 checked={form.pickup_available}
                 onCheckedChange={(checked) => setForm({ ...form, pickup_available: checked })}
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-border/50">
+              <div className="flex items-start gap-2.5">
+                <Bell className="h-4 w-4 mt-0.5 text-foreground shrink-0" />
+                <div>
+                  <span className="font-bold text-foreground block">Get Notifications</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Receive admin announcements, customer enquiry alerts, and product review push notifications
+                  </span>
+                  {notifError && (
+                    <span className="mt-1 block text-[11px] font-medium text-destructive">{notifError}</span>
+                  )}
+                </div>
+              </div>
+              <Switch
+                aria-label="Get Notifications"
+                checked={notificationsEnabled}
+                disabled={savingNotif}
+                onCheckedChange={handleToggleNotifications}
               />
             </div>
 

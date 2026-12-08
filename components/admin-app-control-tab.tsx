@@ -93,7 +93,6 @@ export function AdminAppControlTab() {
       custom_colors: null,
     }));
     await setThemePreset(themeId);
-    toast.success(`Theme switched to ${THEMES.find((t) => t.id === themeId)?.name} across all portals!`);
   };
 
   const updateCustomColor = (key: NonNullable<keyof NonNullable<AppSettings['custom_colors']>>, val: string) => {
@@ -114,7 +113,6 @@ export function AdminAppControlTab() {
     setSaving(true);
     try {
       await updateAppSettings(form);
-      toast.success('Theme, branding & homepage CMS published live to Customer and Dealer Apps!');
     } catch {
       toast.error('Failed to publish settings');
     } finally {
@@ -132,7 +130,6 @@ export function AdminAppControlTab() {
       };
       setForm(resetSettings);
       await updateAppSettings(resetSettings);
-      toast.success('Theme and branding restored to default system values.');
     } catch {
       toast.error('Failed to reset settings');
     } finally {

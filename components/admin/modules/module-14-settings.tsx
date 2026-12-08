@@ -67,8 +67,6 @@ export function Module14Settings() {
     try {
       const { error } = await changePassword(newPw, 'admin');
       if (error) throw new Error(error);
-      setPwFeedback({ type: 'success', text: 'Admin master password updated successfully!' });
-      toast.success('Admin master password updated successfully!');
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
@@ -93,8 +91,6 @@ export function Module14Settings() {
         sessionTimeout,
         auditLogEnabled,
       });
-      setSettingsFeedback({ type: 'success', text: 'Platform security & support settings saved and synchronized!' });
-      toast.success('General platform and support preferences saved!');
     } catch (err: any) {
       const msg = err?.message || 'Failed to save platform settings';
       setSettingsFeedback({ type: 'error', text: msg });

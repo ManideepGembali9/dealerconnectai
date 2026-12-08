@@ -488,10 +488,20 @@ export async function dispatchOtpCode(params: {
       }
     );
 
+    const combinedDiagnosis = `${safeResponse || ''} ${hint || ''}`;
+    let publicError = 'Unable to send verification email. Please verify SMTP settings or try again later.';
+    if (/535|Username and Password not accepted|Invalid login|BadCredentials|EAUTH|App Password/i.test(combinedDiagnosis)) {
+      publicError =
+        'Gmail SMTP authentication failed (535). Please verify GMAIL_USER and set a valid 16-character Google App Password in GMAIL_APP_PASSWORD.';
+    } else if (/ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|ESOCKET|EHOSTUNREACH/i.test(combinedDiagnosis)) {
+      publicError =
+        'Unable to connect to Gmail SMTP server (smtp.gmail.com:465). Please check SMTP host, port, and secure settings.';
+    }
+
     return {
       ok: false,
       deliveredVia: 'SMTP Error',
-      error: 'Unable to send verification email. Please verify SMTP settings or try again later.',
+      error: publicError,
     };
   }
 }

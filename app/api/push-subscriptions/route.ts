@@ -5,6 +5,7 @@ import {
   getVapidPublicKey,
   isValidPushSubscriptionPayload,
   isWebPushConfigured,
+  reconcileEndpointForAuthenticatedUser,
   removePushSubscription,
   updatePushSubscriptionSettings,
   upsertPushSubscription,
@@ -96,6 +97,14 @@ export async function GET(request: Request) {
       subscribed: false,
       activeCount: 0,
     });
+  }
+
+  if (endpoint) {
+    await reconcileEndpointForAuthenticatedUser({
+      recipientRole: identity.role,
+      userId: identity.userId,
+      endpoint,
+    }).catch(() => {});
   }
 
   const status = await getActivePushSubscriptionStatus({
@@ -224,15 +233,17 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     let requestedRole = searchParams.get('role');
     let endpoint = searchParams.get('endpoint')?.trim() || null;
+    let deactivateOnly = searchParams.get('deactivateOnly') === 'true';
+    let currentDeviceOnly = searchParams.get('currentDeviceOnly') === 'true';
 
-    if (!endpoint) {
-      try {
-        const body = await request.json();
-        if (typeof body?.role === 'string') requestedRole = body.role.trim();
-        if (typeof body?.endpoint === 'string') endpoint = body.endpoint.trim() || null;
-      } catch {
-        // Optional body on DELETE
-      }
+    try {
+      const body = await request.json();
+      if (typeof body?.role === 'string') requestedRole = body.role.trim();
+      if (!endpoint && typeof body?.endpoint === 'string') endpoint = body.endpoint.trim() || null;
+      if (typeof body?.deactivateOnly === 'boolean') deactivateOnly = body.deactivateOnly;
+      if (typeof body?.currentDeviceOnly === 'boolean') currentDeviceOnly = body.currentDeviceOnly;
+    } catch {
+      // Optional body on DELETE
     }
 
     const identity = resolveIdentityForRole(auth, requestedRole);
@@ -240,10 +251,15 @@ export async function DELETE(request: Request) {
       return unauthorizedResponse(identity.unauthorizedReason || 'Authentication required', 401);
     }
 
+    if (currentDeviceOnly && !endpoint) {
+      return NextResponse.json({ subscribed: false });
+    }
+
     const res = await removePushSubscription({
       recipientRole: identity.role,
       userId: identity.userId,
       endpoint,
+      deactivateOnly,
     });
 
     if (!res.ok) {

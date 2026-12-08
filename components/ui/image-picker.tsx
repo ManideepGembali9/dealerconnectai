@@ -49,7 +49,6 @@ export function ImagePicker({
       const result = event.target?.result as string;
       if (result) {
         onChange(result);
-        toast.success('Image loaded from gallery/device!');
       }
     };
     reader.readAsDataURL(file);
@@ -60,7 +59,6 @@ export function ImagePicker({
     onChange(urlInput.trim());
     setUrlInput('');
     setShowUrlInput(false);
-    toast.success('Image URL applied!');
   };
 
   return (

@@ -161,17 +161,19 @@ export function canClientReceiveRealtimeEvent(
   }
 
   if (event.topic === 'notifications') {
-    if (event.recipientRole === 'all') return true;
-    if (event.recipientRole === 'dealer' && auth.dealer && event.dealerId === auth.dealer.dealerId) {
-      return true;
+    if (event.recipientRole === 'all') {
+      return Boolean(auth.admin || auth.dealer || auth.customer);
     }
-    if (
-      event.recipientRole === 'customer' &&
-      auth.customer &&
-      ((event.customerId && auth.customer.sub === event.customerId) ||
-        (event.customerEmail && auth.customer.email.toLowerCase() === event.customerEmail.toLowerCase()))
-    ) {
-      return true;
+    if (event.recipientRole === 'dealer' && auth.dealer) {
+      return !event.dealerId || auth.dealer.dealerId === event.dealerId;
+    }
+    if (event.recipientRole === 'customer' && auth.customer) {
+      if (!event.customerId && !event.customerEmail) return true;
+      return Boolean(
+        (event.customerId && auth.customer.sub === event.customerId) ||
+          (event.customerEmail &&
+            auth.customer.email.toLowerCase() === event.customerEmail.toLowerCase())
+      );
     }
     return false;
   }

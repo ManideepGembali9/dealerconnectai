@@ -138,11 +138,6 @@ export function Module08DealerEnquiries({
       if (selectedEnquiry?.id === enq.id) {
         setSelectedEnquiry(saved);
       }
-      setFeedback({
-        type: 'success',
-        text: `Enquiry ${enq.id} updated to "${STATUS_BADGE[newStatus].label}"${customReply ? ' and response sent to customer.' : '.'}`,
-      });
-      toast.success(`Enquiry ${enq.id} marked as ${newStatus}`);
       if (onRefreshEnquiries) await onRefreshEnquiries();
     } catch (err: any) {
       const msg = err?.message || 'Failed to update enquiry';

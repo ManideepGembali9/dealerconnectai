@@ -147,13 +147,6 @@ export function Module06DealerPricing({
       });
 
       await onRefreshProducts();
-
-      setFeedback({
-        type: 'success',
-        text: `Pricing updated for "${product.name}".`,
-      });
-
-      toast.success(`Pricing updated for ${product.name}`);
     } catch (error) {
       console.error('Dealer pricing update failed:', error);
 

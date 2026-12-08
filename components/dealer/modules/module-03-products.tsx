@@ -276,11 +276,7 @@ export function Module03DealerProducts({
       );
 
       broadcastSync('products', updated);
-      const msg = isResubmitting
-        ? `"${updated.name}" updated and resubmitted for Admin approval!`
-        : `"${updated.name}" updated across your showroom!`;
-      setFeedback({ type: 'success', text: msg });
-      toast.success(msg);
+      setFeedback(null);
       setEditingProduct(null);
       setIsResubmitting(false);
       await onRefreshProducts();
@@ -299,7 +295,6 @@ export function Module03DealerProducts({
     try {
       await saveDbDealer({ ...dealer, low_stock_threshold: clean });
       setLowStockThreshold(clean);
-      toast.success(`Low-stock alert threshold saved (≤ ${clean} units).`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to save alert threshold');
     } finally {
@@ -331,8 +326,7 @@ export function Module03DealerProducts({
       broadcastSync('products', { bulk: true });
       setBulkMode(false);
       setBulkEdits({});
-      setFeedback({ type: 'success', text: `Bulk updated stock for ${payload.length} product(s).` });
-      toast.success(`Updated stock for ${payload.length} product(s).`);
+      setFeedback(null);
       await onRefreshProducts();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to apply bulk stock update');
@@ -353,9 +347,7 @@ export function Module03DealerProducts({
         { isUpdate: true }
       );
       broadcastSync('products', updated);
-      const msg = `"${updated.name}" is now ${nextActive ? 'Active (visible if approved)' : 'Inactive (paused from storefront)'}.`;
-      setFeedback({ type: 'success', text: msg });
-      toast.success(msg);
+      setFeedback(null);
       await onRefreshProducts();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to toggle product status';
@@ -378,8 +370,7 @@ export function Module03DealerProducts({
           .eq('product_id', masterId);
       }
       broadcastSync('products', { removedId: id });
-      setFeedback({ type: 'success', text: `"${name}" removed from your shop inventory.` });
-      toast.success('Product removed from your shop.');
+      setFeedback(null);
       await onRefreshProducts();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to remove product';

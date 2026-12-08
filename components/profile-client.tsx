@@ -31,8 +31,8 @@ import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/lib/auth';
 import { apiSync } from '@/lib/api-sync';
 import {
-  getNotificationPrefs,
   isPushSubscribed,
+  isWebPushSupported,
   setNotificationPrefs,
   subscribeToPush,
   unsubscribeFromPush,
@@ -84,31 +84,32 @@ export function ProfileClient() {
     }
   }, [authLoading, customer, router]);
 
-  // Load persisted notification preference from customer profile & real browser push status
+  // Load persisted notification preference & real device Web Push subscription status
   useEffect(() => {
     if (!customer) return;
     let active = true;
     const prefs = (customer.preferences || {}) as Record<string, unknown>;
-    const prefEnabled =
-      typeof prefs.notifications === 'boolean'
-        ? prefs.notifications
-        : Boolean(
-            getNotificationPrefs().in_stock ||
-              getNotificationPrefs().price_drop ||
-              getNotificationPrefs().nearby
-          );
-    setNotificationsEnabled(prefEnabled);
+    const supported = isWebPushSupported();
+
+    if (!supported) {
+      setNotificationsEnabled(prefs.notifications === true);
+      return () => {
+        active = false;
+      };
+    }
 
     isPushSubscribed('customer')
       .then((subscribed) => {
         if (!active) return;
         if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied') {
           setNotificationsEnabled(false);
-        } else if (subscribed) {
-          setNotificationsEnabled(true);
+        } else {
+          setNotificationsEnabled(Boolean(subscribed));
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setNotificationsEnabled(false);
+      });
 
     return () => {
       active = false;
@@ -154,12 +155,19 @@ export function ProfileClient() {
         const pushRes = await subscribeToPush(customer.pin_code || undefined, [], 'customer');
         if (!pushRes.subscribed) {
           setNotificationsEnabled(false);
+          setNotificationPrefs({ in_stock: false, price_drop: false, nearby: false });
           setNotifFeedback(pushRes.error || 'Could not enable push notifications on this device.');
           setSavingNotif(false);
           return;
         }
       } else {
-        await unsubscribeFromPush('customer');
+        const unsubRes = await unsubscribeFromPush('customer', { currentDeviceOnly: false });
+        if (unsubRes.error) {
+          setNotificationsEnabled(true);
+          setNotifFeedback(unsubRes.error);
+          setSavingNotif(false);
+          return;
+        }
       }
       await updatePushPreferences(nextPrefs, customer.pin_code || undefined, 'customer');
       const res = await updateCustomerProfile({

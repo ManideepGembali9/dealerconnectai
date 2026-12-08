@@ -80,6 +80,10 @@ export type Dealer = {
   created_at: string;
   updated_at: string | null;
   approved_at: string | null;
+  preferences?: {
+    notifications?: boolean;
+    [key: string]: unknown;
+  } | null;
   category?: Category | null;
 };
 
@@ -352,6 +356,7 @@ export type Notification = {
   | 'dealer_reply'
   | 'dealer_application'
   | 'product_update'
+  | 'admin_announcement'
   | 'system';
   title: string;
   message: string;

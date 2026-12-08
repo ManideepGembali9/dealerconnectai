@@ -25,7 +25,6 @@ import {
   Tooltip,
   XAxis,YAxis
 } from 'recharts';
-import { toast } from 'sonner';
 
 type Module12Props = {
   dealers: Dealer[];
@@ -118,7 +117,6 @@ export function Module12Analytics({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success('Analytics CSV export downloaded');
   };
 
   return (

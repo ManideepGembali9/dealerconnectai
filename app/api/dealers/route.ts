@@ -8,6 +8,7 @@ import {
 } from '@/lib/server-db';
 import type { Dealer } from '@/lib/types';
 import { hashPassword } from '@/lib/password';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -181,6 +182,10 @@ export async function PATCH(request: Request) {
             low_stock_threshold: typeof body?.low_stock_threshold === 'number' ? Math.max(1, Math.floor(body.low_stock_threshold)) : existing.low_stock_threshold,
             logo_url: body?.logo_url !== undefined ? body.logo_url : existing.logo_url,
             banner_url: body?.banner_url !== undefined ? body.banner_url : existing.banner_url,
+            preferences:
+              body?.preferences && typeof body.preferences === 'object'
+                ? { ...(existing.preferences || {}), ...body.preferences }
+                : existing.preferences,
             updated_at: nowIso,
           };
 
@@ -216,6 +221,36 @@ export async function PATCH(request: Request) {
 
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(result.dealer.id)
+    ) {
+      const adminDb = createSupabaseAdminClient();
+      if (adminDb) {
+        await adminDb
+          .from('dealers')
+          .update({
+            shop_name: result.dealer.shop_name,
+            owner_name: result.dealer.owner_name,
+            phone: result.dealer.phone,
+            whatsapp: result.dealer.whatsapp,
+            address: result.dealer.address,
+            city: result.dealer.city,
+            state: result.dealer.state,
+            pin_code: result.dealer.pin_code,
+            logo_url: result.dealer.logo_url,
+            banner_url: result.dealer.banner_url,
+            map_lat: result.dealer.map_lat,
+            map_lng: result.dealer.map_lng,
+            working_hours: result.dealer.working_hours,
+            delivery_available: result.dealer.delivery_available,
+            pickup_available: result.dealer.pickup_available,
+            home_delivery_radius_km: result.dealer.home_delivery_radius_km,
+            preferences: result.dealer.preferences || {},
+          })
+          .eq('id', result.dealer.id);
+      }
     }
 
     return NextResponse.json({ dealer: result.dealer });

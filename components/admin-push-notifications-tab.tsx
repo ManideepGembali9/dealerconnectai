@@ -46,7 +46,6 @@ export function AdminPushNotificationsTab() {
 
     setSending(true);
     try {
-      const audienceLabel = form.target_audience.replace('_', ' ');
       const { pushNotification: newNotif, delivery } = await apiSync.sendPushNotificationWithDelivery({
         title: form.title.trim(),
         body: form.body.trim(),
@@ -64,16 +63,8 @@ export function AdminPushNotificationsTab() {
       setForm({ title: '', body: '', target_audience: 'all', specific_user: '' });
 
       if (delivery && !delivery.configured) {
-        toast.info(
-          'Notification saved in-app. Add VAPID keys in Vercel to enable background device push.'
-        );
-      } else if (delivery && delivery.sentCount > 0) {
-        toast.success(
-          `Push notification delivered to ${delivery.sentCount} device${delivery.sentCount === 1 ? '' : 's'} (${audienceLabel}).`
-        );
-      } else {
-        toast.success(
-          `Notification saved for ${audienceLabel}. No subscribed browser push devices matched yet.`
+        toast.error(
+          delivery.error || 'VAPID keys are missing on the server; saved in-app notification only.'
         );
       }
     } catch (err: unknown) {

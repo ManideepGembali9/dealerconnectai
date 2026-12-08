@@ -46,8 +46,6 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
     try {
       const { error } = await changePassword(newPw, 'dealer');
       if (error) throw new Error(error);
-      setFeedback({ type: 'success', text: 'Dealer password updated successfully!' });
-      toast.success('Dealer password updated successfully!');
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
@@ -126,16 +124,6 @@ export function Module14DealerSettings({ dealer }: Module14Props) {
           </div>
 
           <form onSubmit={handleChangePassword} className="space-y-3 text-xs">
-            {feedback && (
-              <div
-                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${feedback.type === 'success'
-                  ? 'border-border bg-muted text-foreground'
-                  : 'border-destructive/30 bg-destructive/10 text-destructive'
-                  }`}
-              >
-                {feedback.text}
-              </div>
-            )}
             {feedback && (
               <div
                 className={`rounded-lg border px-3 py-2 text-xs font-semibold ${feedback.type === 'success'

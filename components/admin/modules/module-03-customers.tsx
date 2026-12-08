@@ -23,7 +23,6 @@ import {
   Users
 } from 'lucide-react';
 import { useEffect,useMemo,useState } from 'react';
-import { toast } from 'sonner';
 
 type Module03Props = {
   customerCount: number;
@@ -286,12 +285,7 @@ export function Module03Customers({ customerCount, enquiries = [] }: Module03Pro
       } catch {}
 
       broadcastSync('customers', { id, email: targetEmail, status: newStatus });
-      setFeedback({
-        type: 'success',
-        text: `Customer "${target.full_name}" status persisted as "${newStatus}".`,
-      });
     }
-    toast.success(`Customer status changed to "${newStatus}"`);
   };
 
   return (

@@ -6,7 +6,6 @@ import { Card } from '@/components/ui/card';
 import { useAuth } from '@/lib/auth';
 import type { Dealer } from '@/lib/types';
 import { Clock, LogOut, Phone, RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
 
 type PendingProps = {
   dealer: Dealer;
@@ -17,7 +16,6 @@ export function DealerPendingScreen({ dealer, onRefresh }: PendingProps) {
   const { signOut } = useAuth();
 
   const handleRefresh = async () => {
-    toast.info('Checking admin approval status...');
     await onRefresh();
   };
 

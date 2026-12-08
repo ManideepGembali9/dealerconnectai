@@ -76,7 +76,6 @@ export function Module10Homepage({ products, dealers, categories }: Module10Prop
       await updateAppSettings({
         homepage_config: config,
       });
-      toast.success('Customer homepage layout & banners published successfully!');
     } catch {
       toast.error('Failed to save homepage settings');
     } finally {
@@ -100,7 +99,6 @@ export function Module10Homepage({ products, dealers, categories }: Module10Prop
     });
 
     setEditingBanner(null);
-    toast.success('Banner updated in layout draft');
   };
 
   const handleDeleteBanner = (id: string) => {
@@ -108,7 +106,6 @@ export function Module10Homepage({ products, dealers, categories }: Module10Prop
       ...prev,
       banners: (prev.banners || []).filter((b: any) => b.id !== id),
     }));
-    toast.success('Banner removed from layout');
   };
 
   const handleAddNewBanner = () => {

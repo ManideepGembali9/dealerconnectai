@@ -173,7 +173,6 @@ export function AdminDealerProductsReview() {
         { isUpdate: true }
       );
       broadcastSync('products', updated);
-      toast.success(`"${product.name}" approved and published live to Customers!`);
       if (inspectingProduct?.id === product.id) setInspectingProduct(null);
       loadData();
     } catch (err: unknown) {
@@ -203,7 +202,6 @@ export function AdminDealerProductsReview() {
         { isUpdate: true }
       );
       broadcastSync('products', updated);
-      toast.success(`"${rejectingProduct.name}" rejected and dealer notified.`);
       setRejectingProduct(null);
       if (inspectingProduct?.id === rejectingProduct.id) setInspectingProduct(null);
       loadData();
@@ -228,7 +226,6 @@ export function AdminDealerProductsReview() {
         { isUpdate: true }
       );
       broadcastSync('products', updated);
-      toast.success(`Information request sent to "${infoProduct.submittingDealer?.shop_name || 'Dealer'}".`);
       setInfoProduct(null);
       setInfoRequestText('');
       if (inspectingProduct?.id === infoProduct.id) setInspectingProduct(null);
@@ -250,7 +247,6 @@ export function AdminDealerProductsReview() {
         { isUpdate: true }
       );
       broadcastSync('products', updated);
-      toast.success(`Linked "${inspectingProduct.name}" to Master Catalog product.`);
       setInspectingProduct(null);
       setLinkMasterId('');
       loadData();

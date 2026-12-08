@@ -10,7 +10,8 @@ import {
 } from 'react';
 import type { Dealer, CustomerProfile } from './types';
 import { apiSync } from './api-sync';
-import { getDbDealers, saveDbDealer } from './firebase-db';
+import { getDbDealers } from './firebase-db';
+import { reconcileDevicePushOnLogin, unsubscribeFromPush } from './notifications';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from './supabase/client';
 
 export type UserRole = 'customer' | 'dealer' | 'admin';
@@ -453,6 +454,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
           persistDealerSession(verifiedDealer.id, lowerEmail);
           setDealer(verifiedDealer);
+          void reconcileDevicePushOnLogin('dealer');
           return { error: null };
         }
 
@@ -462,6 +464,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           persistCustomerSession(remoteProfile);
           setCustomer(remoteProfile);
           notifyCustomerAuthChanged(remoteProfile);
+          void reconcileDevicePushOnLogin('customer');
           return { error: null };
         }
 
@@ -501,6 +504,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         persistCustomerSession(newProfile);
         setCustomer(newProfile);
         notifyCustomerAuthChanged(newProfile);
+        void reconcileDevicePushOnLogin('customer');
         return { error: null };
       } catch (e: unknown) {
         return { error: e instanceof Error ? e.message : 'Sign up failed.' };
@@ -531,14 +535,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateDealerProfile = useCallback(
     async (data: Partial<Dealer>): Promise<{ error: string | null }> => {
       if (!dealer) return { error: 'No active dealer profile' };
-      const updated: Dealer = {
-        ...dealer,
-        ...data,
-        updated_at: new Date().toISOString(),
-      };
-      await saveDbDealer(updated);
-      setDealer(updated);
-      return { error: null };
+      try {
+        const updated = await apiSync.saveDealer(
+          {
+            ...data,
+            id: dealer.id,
+          },
+          'PATCH'
+        );
+        const mergedDealer: Dealer = updated || {
+          ...dealer,
+          ...data,
+          updated_at: new Date().toISOString(),
+        };
+        setDealer(mergedDealer);
+        return { error: null };
+      } catch (e: unknown) {
+        return { error: e instanceof Error ? e.message : 'Failed to update dealer profile.' };
+      }
     },
     [dealer]
   );
@@ -580,6 +594,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         persistCustomerSession(googleProfile);
         setCustomer(googleProfile);
         notifyCustomerAuthChanged(googleProfile);
+        void reconcileDevicePushOnLogin('customer');
 
         return {
           error: null,
@@ -605,6 +620,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const signOut = useCallback(async (portal: UserRole) => {
     if (portal === 'customer') {
+      await unsubscribeFromPush('customer', { currentDeviceOnly: true }).catch(() => {});
       clearStoredCustomerSession();
       setCustomer(null);
       notifyCustomerAuthChanged(null);
@@ -616,6 +632,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (portal === 'dealer') {
+      await unsubscribeFromPush('dealer', { currentDeviceOnly: true }).catch(() => {});
       localStorage.removeItem(STORAGE_KEYS.dealerSession);
       localStorage.removeItem(STORAGE_KEYS.legacyDealerId);
       setDealer(null);
