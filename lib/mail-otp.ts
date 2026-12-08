@@ -11,6 +11,8 @@ export type SmtpEnvStatus = {
 export type SmtpDiagnosticResult = {
   ok: boolean;
   configured: boolean;
+  hasGmailUser: boolean;
+  hasGmailAppPassword: boolean;
   host: string;
   port: number;
   secure: boolean;
@@ -25,6 +27,7 @@ export type SmtpDiagnosticResult = {
   normalizedConfigReason?: string | null;
   errorCode?: string;
   responseCode?: number | null;
+  safeSmtpResponse?: string;
   message: string;
   hint?: string;
 };
@@ -464,6 +467,9 @@ function classifySmtpError(
     )
   ) {
     publicError = `Unable to connect to Gmail SMTP server (${config.host}:${config.port}). Please check SMTP host, port, and TLS settings.`;
+  } else if (safeResponse || safeMessage) {
+    const codeLabel = `${code}${responseCode ? ` / ${responseCode}` : ''}`;
+    publicError = `SMTP error (${codeLabel}): ${safeResponse || safeMessage}`;
   }
 
   return {
@@ -487,6 +493,8 @@ function classifySmtpError(
 export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
   const envStatus = inspectSmtpEnvStatus();
   const config = getSmtpConfig();
+  const hasGmailUser = Boolean(config.user) && !isPlaceholderValue(config.user);
+  const hasGmailAppPassword = Boolean(config.pass) && !isPlaceholderValue(config.passRaw);
   const maskedUser = config.user ? maskDestination(config.user) : null;
   const maskedFrom = config.from.address ? maskDestination(config.from.address) : null;
   const fromMatchesUser = Boolean(
@@ -495,9 +503,20 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
 
   if (!envStatus.configured) {
     const missingNames = [...envStatus.missingRequired, ...envStatus.invalidEnvVars];
+    console.error('[AUTH-OTP] SMTP diagnostic check failed: missing or invalid env vars', {
+      hasGmailUser,
+      hasGmailAppPassword,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      missingRequired: envStatus.missingRequired,
+      invalidEnvVars: envStatus.invalidEnvVars,
+    });
     return {
       ok: false,
       configured: false,
+      hasGmailUser,
+      hasGmailAppPassword,
       host: config.host,
       port: config.port,
       secure: config.secure,
@@ -519,9 +538,21 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
     const transporter = createSmtpTransporter(config);
     await transporter.verify();
 
+    console.info('[AUTH-OTP] SMTP diagnostic verification passed:', {
+      hasGmailUser,
+      hasGmailAppPassword,
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      tlsMode: config.tlsMode,
+      fromMatchesUser,
+    });
+
     return {
       ok: true,
       configured: true,
+      hasGmailUser,
+      hasGmailAppPassword,
       host: config.host,
       port: config.port,
       secure: config.secure,
@@ -549,6 +580,8 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
         code: classified.code,
         responseCode: classified.responseCode,
         command: classified.command,
+        hasGmailUser,
+        hasGmailAppPassword,
         host: config.host,
         port: config.port,
         secure: config.secure,
@@ -561,6 +594,8 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
     return {
       ok: false,
       configured: true,
+      hasGmailUser,
+      hasGmailAppPassword,
       host: config.host,
       port: config.port,
       secure: config.secure,
@@ -575,6 +610,7 @@ export async function verifySmtpConnection(): Promise<SmtpDiagnosticResult> {
       normalizedConfigReason: config.normalizedConfigReason,
       errorCode: classified.code,
       responseCode: classified.responseCode,
+      safeSmtpResponse: classified.safeResponse || undefined,
       message: classified.publicError,
       hint: classified.hint,
     };
